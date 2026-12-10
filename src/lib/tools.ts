@@ -1,0 +1,599 @@
+// Client-side tools for OpenUI Query()/Mutation(). Every number a screen shows comes from here.
+
+import { CATALOG, MUSCLE_GROUPS, getExercise, resolveExercise } from "./catalog";
+import { addDays, daysBetween, isoDate, mondayOf, parseDate, relativeDay, shortDate, weekdayName } from "./dates";
+import { PROGRAM, PROGRAM_EXERCISE_IDS, PROGRAM_NAME, type ProgramDay } from "./program";
+import { emitSetLogged, loadDB, updateDB } from "./store";
+import type { DB, LoggedSet, Session, SessionExercise } from "./types";
+
+type Args = Record<string, unknown>;
+
+const r1 = (n: number) => Math.round(n * 10) / 10;
+const roundHalf = (n: number) => Math.round(n * 2) / 2;
+export const e1rm = (kg: number, reps: number) => (reps <= 1 ? kg : roundHalf(kg * (1 + reps / 30)));
+const fmtKg = (kg: number) => (Number.isInteger(kg) ? String(kg) : kg.toFixed(1).replace(/\.0$/, ""));
+const fmtSet = (s: { kg: number; reps: number }) => (s.kg > 0 ? `${fmtKg(s.kg)} × ${s.reps}` : `BW × ${s.reps}`);
+
+function todayIso() {
+  return isoDate(new Date());
+}
+
+function str(v: unknown, fallback = "") {
+  return typeof v === "string" ? v : v == null ? fallback : String(v);
+}
+function num(v: unknown, fallback: number) {
+  const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
+  return Number.isFinite(n) ? n : fallback;
+}
+
+const doneSets = (ex: SessionExercise) => ex.sets.filter((s) => s.done);
+
+function dayByKey(key: string): ProgramDay {
+  return PROGRAM.find((d) => d.key === key) ?? PROGRAM[0];
+}
+
+function finishedSessions(db: DB) {
+  return db.sessions.filter((s) => s.status === "done").sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Last time this exercise was done, before `beforeIso`, optionally on the same program day. */
+function lastPerformance(db: DB, exerciseId: string, beforeIso: string, dayKey?: string) {
+  const list = db.sessions
+    .filter((s) => s.date < beforeIso && (!dayKey || s.dayKey === dayKey))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  for (const s of list) {
+    const ex = s.exercises.find((e) => e.exerciseId === exerciseId);
+    if (ex && doneSets(ex).length) return { session: s, sets: doneSets(ex) };
+  }
+  return null;
+}
+
+/** Progressive overload: add the step if every set hit the target last time (ignoring deloads). */
+function suggestLoad(db: DB, exerciseId: string, dayKey: string, reps: number, step: number, beforeIso: string) {
+  const sameDay = db.sessions
+    .filter((s) => s.date < beforeIso && s.dayKey === dayKey && !s.deload)
+    .sort((a, b) => b.date.localeCompare(a.date));
+  for (const s of sameDay) {
+    const ex = s.exercises.find((e) => e.exerciseId === exerciseId);
+    if (!ex || !doneSets(ex).length) continue;
+    const sets = doneSets(ex);
+    const kg = Math.max(...sets.map((x) => x.kg));
+    const hitAll = sets.every((x) => x.reps >= reps);
+    if (step === 0) return { kg, note: hitAll ? "Same as last time, try one more rep" : "Match last time" };
+    return hitAll
+      ? { kg: kg + step, note: `+${fmtKg(step)} kg: you hit every rep last time` }
+      : { kg, note: "Same weight: finish all reps first" };
+  }
+  const any = lastPerformance(db, exerciseId, beforeIso);
+  if (any) return { kg: Math.max(...any.sets.map((x) => x.kg)), note: "Based on your last session" };
+  return { kg: 0, note: "New exercise: pick a weight you can do for the reps" };
+}
+
+function nextDay(db: DB): ProgramDay {
+  const last = finishedSessions(db).filter((s) => s.date < todayIso()).at(-1);
+  if (!last) return PROGRAM[0];
+  const i = PROGRAM.findIndex((d) => d.key === last.dayKey);
+  return PROGRAM[(i + 1) % PROGRAM.length];
+}
+
+function plannedSession(db: DB, day: ProgramDay, date: string): Session {
+  return {
+    id: `${date}-${day.key}`,
+    date,
+    dayKey: day.key,
+    status: "active",
+    startedAt: new Date().toISOString(),
+    exercises: day.exercises.map((p) => {
+      const s = suggestLoad(db, p.exerciseId, day.key, p.reps, p.step, date);
+      return {
+        exerciseId: p.exerciseId,
+        sets: Array.from({ length: p.sets }, () => ({ kg: s.kg, reps: p.reps, done: false })),
+      };
+    }),
+  };
+}
+
+function todaysSession(db: DB): Session | undefined {
+  const t = todayIso();
+  return db.sessions.find((s) => s.date === t);
+}
+
+function ensureActiveSession(db: DB): Session {
+  const existing = todaysSession(db);
+  if (existing) return existing;
+  const session = plannedSession(db, nextDay(db), todayIso());
+  db.sessions.push(session);
+  return session;
+}
+
+// ── get_today_plan ──
+
+function getTodayPlan() {
+  const db = loadDB();
+  const t = todayIso();
+  const existing = todaysSession(db);
+  const day = existing ? dayByKey(existing.dayKey) : nextDay(db);
+  const session = existing ?? plannedSession(db, day, t);
+  const lastSameDay = finishedSessions(db).filter((s) => s.dayKey === day.key && s.date < t).at(-1);
+
+  const exercises = session.exercises.map((ex) => {
+    const info = getExercise(ex.exerciseId);
+    const planned = day.exercises.find((p) => p.exerciseId === ex.exerciseId);
+    const reps = planned?.reps ?? ex.sets[0]?.reps ?? 10;
+    const prev = lastPerformance(db, ex.exerciseId, t, day.key) ?? lastPerformance(db, ex.exerciseId, t);
+    const hint = suggestLoad(db, ex.exerciseId, day.key, reps, planned?.step ?? 2.5, t);
+    return {
+      id: ex.exerciseId,
+      name: info.name,
+      muscles: info.primary.join(" · "),
+      equipment: info.equipment.join(", "),
+      restSec: planned?.restSec ?? 90,
+      target: `${ex.sets.length} × ${reps}`,
+      note: ex.swappedFrom ? `Swapped in for ${getExercise(ex.swappedFrom).name}` : hint.note,
+      swappedFrom: ex.swappedFrom ?? null,
+      doneSets: doneSets(ex).length,
+      totalSets: ex.sets.length,
+      sets: ex.sets.map((s, i) => {
+        const p = prev?.sets[i] ?? prev?.sets.at(-1);
+        return {
+          index: i,
+          prev: p ? fmtSet(p) : "–",
+          prevKg: p?.kg ?? null,
+          prevReps: p?.reps ?? null,
+          kg: s.kg,
+          reps: s.reps,
+          done: s.done,
+        };
+      }),
+    };
+  });
+
+  const total = exercises.reduce((n, e) => n + e.totalSets, 0);
+  const done = exercises.reduce((n, e) => n + e.doneSets, 0);
+  const restSum = exercises.reduce((n, e) => n + e.totalSets * (e.restSec + 40), 0);
+  const scheduled = (parseDate(t).getDay() + 6) % 7 === day.weekday;
+  const volumeKg = session.exercises.reduce(
+    (v, e) => v + doneSets(e).reduce((a, s) => a + s.kg * s.reps, 0),
+    0,
+  );
+
+  return {
+    date: t,
+    dateLabel: `${weekdayName(t)}, ${shortDate(t)}`,
+    day: day.name,
+    focus: day.focus,
+    program: PROGRAM_NAME,
+    status: existing ? (existing.status === "done" ? "done" : done > 0 ? "in progress" : "ready") : "ready",
+    scheduledToday: scheduled,
+    lastTime: lastSameDay ? `Last ${day.name}: ${relativeDay(lastSameDay.date, t)}` : `First ${day.name}`,
+    estMinutes: Math.round(restSum / 60 / 5) * 5,
+    doneSets: done,
+    totalSets: total,
+    progressPct: total ? Math.round((done / total) * 100) : 0,
+    volumeKg: Math.round(volumeKg),
+    exercises,
+  };
+}
+
+// ── log_set (mutation) ──
+
+function logSet(args: Args) {
+  const set = (args.set ?? args) as Args | null;
+  if (!set || typeof set !== "object") throw new Error("log_set needs {set: {exercise, index, kg, reps}}");
+  const exercise = resolveExercise(str(set.exercise), PROGRAM_EXERCISE_IDS);
+  if (!exercise) throw new Error(`Unknown exercise: ${str(set.exercise)}`);
+  const index = Math.max(0, Math.floor(num(set.index, 0)));
+  const kg = Math.max(0, num(set.kg, 0));
+  const reps = Math.max(0, Math.floor(num(set.reps, 0)));
+  const done = set.done !== false;
+
+  const result = updateDB((db) => {
+    const session = ensureActiveSession(db);
+    session.status = "active";
+    let ex = session.exercises.find((e) => e.exerciseId === exercise.id);
+    if (!ex) {
+      ex = { exerciseId: exercise.id, sets: [] };
+      session.exercises.push(ex);
+    }
+    while (ex.sets.length <= index) ex.sets.push({ kg, reps, done: false });
+    const before = bestE1rm(db, exercise.id, session.date);
+    const entry: LoggedSet = { kg, reps, done, at: done ? new Date().toISOString() : undefined };
+    ex.sets[index] = entry;
+    const value = e1rm(kg, reps);
+    return { isPR: done && kg > 0 && value > before, e1rm: value };
+  });
+
+  const day = dayByKey(todaysSession(loadDB())?.dayKey ?? "");
+  const restSec = day.exercises.find((p) => p.exerciseId === exercise.id)?.restSec ?? 90;
+  emitSetLogged({ exercise: exercise.name, restSec, done, at: Date.now() });
+
+  return {
+    ok: true,
+    exercise: exercise.name,
+    set: index + 1,
+    logged: done ? fmtSet({ kg, reps }) : null,
+    isPR: result.isPR,
+    message: done ? (result.isPR ? `New e1RM PR on ${exercise.name}` : `Logged ${fmtSet({ kg, reps })}`) : "Set unchecked",
+  };
+}
+
+function bestE1rm(db: DB, exerciseId: string, beforeIso?: string) {
+  let best = 0;
+  for (const s of db.sessions) {
+    if (beforeIso && s.date >= beforeIso) continue;
+    const ex = s.exercises.find((e) => e.exerciseId === exerciseId);
+    if (!ex) continue;
+    for (const set of doneSets(ex)) best = Math.max(best, e1rm(set.kg, set.reps));
+  }
+  return best;
+}
+
+// ── swap_exercise (mutation) ──
+
+function swapExercise(args: Args) {
+  const from = resolveExercise(str(args.from), PROGRAM_EXERCISE_IDS);
+  const to = resolveExercise(str(args.to));
+  if (!from || !to) throw new Error("swap_exercise needs {from, to} exercise names");
+  return updateDB((db) => {
+    const session = ensureActiveSession(db);
+    const ex = session.exercises.find((e) => e.exerciseId === from.id);
+    if (!ex) throw new Error(`${from.name} is not in today's workout`);
+    if (ex.sets.some((s) => s.done)) throw new Error(`You already logged sets of ${from.name}`);
+    const prev = lastPerformance(db, to.id, session.date);
+    const kg = prev ? Math.max(...prev.sets.map((s) => s.kg)) : 0;
+    ex.swappedFrom = ex.swappedFrom ?? from.id;
+    ex.exerciseId = to.id;
+    ex.sets = ex.sets.map((s) => ({ kg, reps: s.reps, done: false }));
+    return { ok: true, message: `Swapped ${from.name} for ${to.name}` };
+  });
+}
+
+// ── finish_workout (mutation) ──
+
+function finishWorkout() {
+  return updateDB((db) => {
+    const session = todaysSession(db);
+    if (!session) throw new Error("No workout started today");
+    session.status = "done";
+    session.finishedAt = new Date().toISOString();
+    for (const ex of session.exercises) ex.sets = ex.sets.filter((s) => s.done);
+    session.exercises = session.exercises.filter((e) => e.sets.length);
+    const sets = session.exercises.reduce((n, e) => n + e.sets.length, 0);
+    return { ok: true, message: `Workout saved: ${sets} sets` };
+  });
+}
+
+// ── exercise_history ──
+
+function exerciseHistory(args: Args) {
+  const db = loadDB();
+  const exercise = resolveExercise(str(args.exercise), PROGRAM_EXERCISE_IDS);
+  const weeks = Math.min(52, Math.max(2, num(args.weeks, 12)));
+  if (!exercise) {
+    return { found: false, exercise: { id: "", name: str(args.exercise) }, points: [], summary: null, best: null };
+  }
+  const t = todayIso();
+  const since = isoDate(addDays(parseDate(t), -weeks * 7));
+  const sessions = db.sessions
+    .filter((s) => s.date >= since)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  let running = bestE1rm(db, exercise.id, since);
+  const hadHistory = running > 0;
+  const points: { date: string; label: string; day: string; topKg: number; topReps: number; topSet: string; e1rm: number; sets: number; volume: number; isPR: boolean; deload: boolean }[] = [];
+  for (const s of sessions) {
+    const ex = s.exercises.find((e) => e.exerciseId === exercise.id);
+    if (!ex || !doneSets(ex).length) continue;
+    const sets = doneSets(ex);
+    const top = sets.reduce((a, b) => (e1rm(b.kg, b.reps) > e1rm(a.kg, a.reps) ? b : a));
+    const value = e1rm(top.kg, top.reps);
+    const isPR: boolean = (points.length > 0 || hadHistory) && value > running;
+    running = Math.max(running, value);
+    points.push({
+      date: s.date,
+      label: shortDate(s.date),
+      day: dayByKey(s.dayKey).name,
+      topKg: top.kg,
+      topReps: top.reps,
+      topSet: fmtSet(top),
+      e1rm: value,
+      sets: sets.length,
+      volume: Math.round(sets.reduce((a, x) => a + x.kg * x.reps, 0)),
+      isPR,
+      deload: !!s.deload,
+    });
+  }
+  if (!points.length) {
+    return {
+      found: true,
+      exercise: { id: exercise.id, name: exercise.name, muscles: exercise.primary.join(" · ") },
+      points: [],
+      summary: null,
+      best: null,
+    };
+  }
+  const best = points.reduce((a, b) => (b.e1rm > a.e1rm ? b : a));
+  const heaviest = points.reduce((a, b) => (b.topKg > a.topKg ? b : a));
+  const first = points[0];
+  const last = points.at(-1)!;
+  const change = r1(last.e1rm - first.e1rm);
+  const work = points.filter((p) => !p.deload);
+  const recent = work.slice(-3).map((p) => p.e1rm);
+  const earlier = work.slice(-6, -3).map((p) => p.e1rm);
+  const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+  const slope = avg(recent) - avg(earlier);
+  const trend = !earlier.length ? "new" : slope > 1 ? "up" : slope < -1 ? "down" : "flat";
+  const lastSession = db.sessions.find((s) => s.date === last.date)!;
+  const lastSets = doneSets(lastSession.exercises.find((e) => e.exerciseId === exercise.id)!);
+
+  return {
+    found: true,
+    exercise: { id: exercise.id, name: exercise.name, muscles: exercise.primary.join(" · ") },
+    unit: "kg",
+    weeks,
+    points,
+    best: { e1rm: best.e1rm, e1rmLabel: `${fmtKg(best.e1rm)} kg`, topSet: best.topSet, date: best.date, label: relativeDay(best.date, t) },
+    heaviest: { topSet: heaviest.topSet, label: relativeDay(heaviest.date, t) },
+    latest: { e1rm: last.e1rm, e1rmLabel: `${fmtKg(last.e1rm)} kg`, topSet: last.topSet, label: relativeDay(last.date, t), sets: lastSets.map(fmtSet).join(", ") },
+    summary: {
+      sessions: points.length,
+      prCount: points.filter((p) => p.isPR).length,
+      changeKg: change,
+      changeLabel: `${change >= 0 ? "+" : ""}${fmtKg(change)} kg`,
+      changeHint: `e1RM over ${weeks} weeks`,
+      changePct: first.e1rm ? r1((change / first.e1rm) * 100) : 0,
+      trend,
+      trendLabel:
+        trend === "up" ? "Up" : trend === "down" ? "Down" : trend === "flat" ? "Steady" : "New",
+      trendHint: "last 3 sessions vs the 3 before",
+      daysSinceLast: daysBetween(last.date, t),
+    },
+  };
+}
+
+// ── personal_records ──
+
+function personalRecords(args: Args) {
+  const db = loadDB();
+  const t = todayIso();
+  const limit = Math.min(30, Math.max(1, num(args.limit, 8)));
+  const best = new Map<string, { kg: number; reps: number; e1rm: number; date: string }>();
+  for (const s of db.sessions) {
+    for (const ex of s.exercises) {
+      for (const set of doneSets(ex)) {
+        if (set.kg <= 0) continue;
+        const v = e1rm(set.kg, set.reps);
+        const cur = best.get(ex.exerciseId);
+        if (!cur || v > cur.e1rm || (v === cur.e1rm && s.date < cur.date)) {
+          best.set(ex.exerciseId, { kg: set.kg, reps: set.reps, e1rm: v, date: s.date });
+        }
+      }
+    }
+  }
+  const records = [...best.entries()]
+    .map(([id, b]) => ({
+      exercise: getExercise(id).name,
+      id,
+      topSet: fmtSet(b),
+      e1rm: b.e1rm,
+      date: b.date,
+      label: relativeDay(b.date, t),
+      recent: daysBetween(b.date, t) <= 14,
+    }))
+    .sort((a, b) => b.e1rm - a.e1rm)
+    .slice(0, limit);
+  return { records, recentCount: records.filter((r) => r.recent).length };
+}
+
+// ── weekly_volume ──
+
+function weeklyVolume(args: Args) {
+  const db = loadDB();
+  const weeksAgo = Math.max(0, Math.floor(num(args.weeks_ago, 0)));
+  const today = parseDate(todayIso());
+  const monday = addDays(mondayOf(today), -7 * weeksAgo);
+  const prevMonday = addDays(monday, -7);
+  const inRange = (s: Session, start: Date, endExclusive: Date) =>
+    s.date >= isoDate(start) && s.date < isoDate(endExclusive);
+
+  const tally = (list: Session[]) => {
+    const muscles = new Map<string, number>(MUSCLE_GROUPS.map((m) => [m, 0]));
+    let sets = 0;
+    let volume = 0;
+    let reps = 0;
+    for (const s of list) {
+      for (const ex of s.exercises) {
+        const info = getExercise(ex.exerciseId);
+        for (const set of doneSets(ex)) {
+          sets++;
+          reps += set.reps;
+          volume += set.kg * set.reps;
+          for (const m of info.primary) muscles.set(m, (muscles.get(m) ?? 0) + 1);
+          for (const m of info.secondary) muscles.set(m, (muscles.get(m) ?? 0) + 0.5);
+        }
+      }
+    }
+    return { muscles, sets, volume: Math.round(volume), reps };
+  };
+
+  const thisWeek = db.sessions.filter((s) => inRange(s, monday, addDays(monday, 7)));
+  const lastWeek = db.sessions.filter((s) => inRange(s, prevMonday, monday));
+  // Same point last week: through the same weekday, for a fair mid-week comparison.
+  // Today counts only once something is logged today.
+  const loggedToday = db.sessions.some((s) => s.date === todayIso() && s.exercises.some((e) => doneSets(e).length));
+  const dayIndex = weeksAgo === 0 ? (today.getDay() + 6) % 7 - (loggedToday ? 0 : 1) : 6;
+  const lastWeekToDate = lastWeek.filter((s) => s.date <= isoDate(addDays(prevMonday, dayIndex)));
+  const a = tally(thisWeek);
+  const b = tally(lastWeek);
+  const c = tally(lastWeekToDate);
+  const pct = (x: number, y: number) => (y ? Math.round(((x - y) / y) * 100) : 0);
+
+  const muscles = MUSCLE_GROUPS.map((m) => ({
+    muscle: m,
+    sets: a.muscles.get(m) ?? 0,
+    lastWeek: b.muscles.get(m) ?? 0,
+  })).sort((x, y) => y.sets - x.sets);
+
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = isoDate(addDays(monday, i));
+    const s = db.sessions.find((x) => x.date === d);
+    const sets = s ? s.exercises.reduce((n, e) => n + doneSets(e).length, 0) : 0;
+    return {
+      day: weekdayName(d).slice(0, 3),
+      date: d,
+      trained: sets > 0,
+      sets,
+      label: s ? dayByKey(s.dayKey).name : "",
+      isToday: d === todayIso(),
+      isFuture: d > todayIso(),
+    };
+  });
+
+  return {
+    label: weeksAgo === 0 ? "This week" : weeksAgo === 1 ? "Last week" : `${weeksAgo} weeks ago`,
+    range: `${shortDate(isoDate(monday))} – ${shortDate(isoDate(addDays(monday, 6)))}`,
+    sessions: thisWeek.filter((s) => s.exercises.some((e) => doneSets(e).length)).length,
+    sets: a.sets,
+    reps: a.reps,
+    volumeKg: a.volume,
+    volumeLabel: `${a.volume.toLocaleString("en-US")} kg`,
+    sessionsLabel: `${thisWeek.filter((s) => s.exercises.some((e) => doneSets(e).length)).length} of ${PROGRAM.length}`,
+    plannedSessions: PROGRAM.length,
+    muscles,
+    days,
+    compare: {
+      lastWeekSets: b.sets,
+      lastWeekVolumeKg: b.volume,
+      lastWeekSessions: lastWeek.length,
+      lastWeekToDateSets: c.sets,
+      lastWeekToDateVolumeKg: c.volume,
+      setsVsSamePointPct: pct(a.sets, c.sets),
+      volumeVsSamePointPct: pct(a.volume, c.volume),
+      label:
+        weeksAgo === 0
+          ? `vs ${c.sets} sets by this point last week`
+          : `vs ${b.sets} sets the week before`,
+    },
+    sessionsList: thisWeek
+      .sort((x, y) => x.date.localeCompare(y.date))
+      .map((s) => ({
+        date: s.date,
+        label: relativeDay(s.date, todayIso()),
+        day: dayByKey(s.dayKey).name,
+        sets: s.exercises.reduce((n, e) => n + doneSets(e).length, 0),
+        volumeKg: Math.round(s.exercises.reduce((v, e) => v + doneSets(e).reduce((x, y) => x + y.kg * y.reps, 0), 0)),
+      })),
+  };
+}
+
+// ── list_recent_sessions ──
+
+function listRecentSessions(args: Args) {
+  const db = loadDB();
+  const t = todayIso();
+  const limit = Math.min(20, Math.max(1, num(args.limit, 5)));
+  const sessions = [...db.sessions]
+    .filter((s) => s.exercises.some((e) => doneSets(e).length))
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, limit)
+    .map((s) => {
+      const sets = s.exercises.reduce((n, e) => n + doneSets(e).length, 0);
+      const volume = s.exercises.reduce((v, e) => v + doneSets(e).reduce((x, y) => x + y.kg * y.reps, 0), 0);
+      const first = s.exercises.find((e) => doneSets(e).length)!;
+      const top = doneSets(first).reduce((a, b) => (b.kg > a.kg ? b : a));
+      const minutes = s.finishedAt ? Math.round((Date.parse(s.finishedAt) - Date.parse(s.startedAt)) / 60000) : null;
+      return {
+        id: s.id,
+        date: s.date,
+        label: relativeDay(s.date, t),
+        day: dayByKey(s.dayKey).name,
+        status: s.status,
+        deload: !!s.deload,
+        sets,
+        volumeKg: Math.round(volume),
+        minutes,
+        topLift: `${getExercise(first.exerciseId).name} ${fmtSet(top)}`,
+        exercises: s.exercises.filter((e) => doneSets(e).length).map((e) => getExercise(e.exerciseId).name).join(", "),
+      };
+    });
+  return { sessions };
+}
+
+// ── search_exercises / exercise_info ──
+
+function searchExercises(args: Args) {
+  const q = str(args.query).toLowerCase().trim();
+  const muscle = str(args.muscle).toLowerCase().trim();
+  const equipment = str(args.equipment).toLowerCase().trim();
+  const exclude = str(args.exclude_pattern).toLowerCase().trim();
+  const limit = Math.min(20, Math.max(1, num(args.limit, 6)));
+  const words = q.split(/\s+/).filter(Boolean);
+  const results = CATALOG.filter((e) => {
+    if (muscle && ![...e.primary].some((m) => m.toLowerCase() === muscle || (muscle === "back" && (m === "Lats" || m === "Traps")))) return false;
+    if (equipment && !e.equipment.some((x) => x.toLowerCase().includes(equipment))) return false;
+    if (exclude && (e.pattern ?? "").toLowerCase().includes(exclude)) return false;
+    if (words.length) {
+      const hay = `${e.name} ${e.primary.join(" ")} ${e.equipment.join(" ")} ${e.pattern ?? ""}`.toLowerCase();
+      return words.every((w) => hay.includes(w.replace(/s$/, "")));
+    }
+    return true;
+  })
+    .sort((a, b) => Number(PROGRAM_EXERCISE_IDS.includes(b.id)) - Number(PROGRAM_EXERCISE_IDS.includes(a.id)))
+    .slice(0, limit)
+    .map((e) => ({
+      id: e.id,
+      name: e.name,
+      muscles: e.primary.join(" · "),
+      secondary: e.secondary.join(" · "),
+      equipment: e.equipment.join(", "),
+      pattern: e.pattern ?? "",
+      inProgram: PROGRAM_EXERCISE_IDS.includes(e.id),
+    }));
+  return { results, count: results.length };
+}
+
+function exerciseInfo(args: Args) {
+  const e = resolveExercise(str(args.exercise), PROGRAM_EXERCISE_IDS);
+  if (!e) return { found: false, name: str(args.exercise) };
+  const db = loadDB();
+  const last = lastPerformance(db, e.id, isoDate(addDays(new Date(), 1)));
+  return {
+    found: true,
+    id: e.id,
+    name: e.name,
+    muscles: e.primary.join(" · "),
+    secondary: e.secondary.join(" · "),
+    equipment: e.equipment.join(", "),
+    pattern: e.pattern ?? "",
+    description: e.description,
+    inProgram: PROGRAM_EXERCISE_IDS.includes(e.id),
+    lastDone: last ? `${relativeDay(last.session.date, todayIso())}: ${last.sets.map(fmtSet).join(", ")}` : "Not in your log yet",
+    bestE1rm: bestE1rm(db, e.id) || null,
+    source: `wger exercise #${e.wger.id}${e.wger.author ? ` by ${e.wger.author}` : ""}, CC-BY-SA 4.0`,
+    sourceUrl: `https://wger.de/en/exercise/${e.wger.id}/view/`,
+  };
+}
+
+const wrap =
+  <T,>(fn: (args: Args) => T) =>
+  async (args: Record<string, unknown>) =>
+    fn(args ?? {});
+
+export const toolProvider = {
+  get_today_plan: wrap(getTodayPlan),
+  list_recent_sessions: wrap(listRecentSessions),
+  exercise_history: wrap(exerciseHistory),
+  personal_records: wrap(personalRecords),
+  weekly_volume: wrap(weeklyVolume),
+  search_exercises: wrap(searchExercises),
+  exercise_info: wrap(exerciseInfo),
+  log_set: wrap(logSet),
+  swap_exercise: wrap(swapExercise),
+  finish_workout: wrap(finishWorkout),
+};
+
+/** Small summary for the home screen (no model involved). */
+export function homeSummary() {
+  const plan = getTodayPlan();
+  const week = weeklyVolume({});
+  return { plan, week };
+}

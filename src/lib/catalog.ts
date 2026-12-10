@@ -1,0 +1,92 @@
+import catalogJson from "../../data/exercises.json";
+
+export interface CatalogExercise {
+  id: string;
+  name: string;
+  pattern: string | null;
+  primary: string[];
+  secondary: string[];
+  equipment: string[];
+  category: string;
+  description: string;
+  wger: { id: number; name: string; author: string | null };
+}
+
+export const CATALOG: CatalogExercise[] = catalogJson.exercises as CatalogExercise[];
+const BY_ID = new Map(CATALOG.map((e) => [e.id, e]));
+
+export const MUSCLE_GROUPS = [
+  "Chest",
+  "Lats",
+  "Traps",
+  "Shoulders",
+  "Biceps",
+  "Triceps",
+  "Quads",
+  "Hamstrings",
+  "Glutes",
+  "Calves",
+  "Abs",
+] as const;
+
+export function getExercise(id: string): CatalogExercise {
+  const ex = BY_ID.get(id);
+  if (!ex) throw new Error(`Unknown exercise id: ${id}`);
+  return ex;
+}
+
+const norm = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]+/g, " ")
+    .replace(/\b(the|my|a|an|barbell|bb)\b/g, " ")
+    .replace(/s\b/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/**
+ * Resolve what a person (or the model) calls a lift to a catalog entry.
+ * Prefers lifts the user actually trains, so "bench" means Bench Press, not Decline Bench Press.
+ */
+export function resolveExercise(query: string, preferIds: string[] = []): CatalogExercise | null {
+  if (!query) return null;
+  const direct = BY_ID.get(query) ?? CATALOG.find((e) => e.name.toLowerCase() === query.toLowerCase());
+  if (direct) return direct;
+  const q = norm(query);
+  if (!q) return null;
+  const aliases: Record<string, string> = {
+    bench: "bench-press",
+    squat: "back-squat",
+    "back squat": "back-squat",
+    deadlift: "deadlift",
+    dl: "deadlift",
+    ohp: "overhead-press",
+    press: "overhead-press",
+    "military press": "overhead-press",
+    rdl: "romanian-deadlift",
+    row: "barbell-row",
+    pullup: "pull-up",
+    "pull up": "pull-up",
+    chinup: "chin-up",
+    "chin up": "chin-up",
+    pulldown: "lat-pulldown",
+    "leg day": "back-squat",
+  };
+  if (aliases[q]) return BY_ID.get(aliases[q]) ?? null;
+  const words = q.split(" ");
+  let best: { ex: CatalogExercise; score: number } | null = null;
+  for (const ex of CATALOG) {
+    const name = norm(ex.name);
+    let score = 0;
+    if (name === q) score = 100;
+    else if (name.includes(q)) score = 60 - (name.length - q.length) / 4;
+    else {
+      const hits = words.filter((w) => w.length > 1 && name.split(" ").includes(w)).length;
+      if (!hits) continue;
+      score = (hits / words.length) * 40 - name.split(" ").length;
+    }
+    if (preferIds.includes(ex.id)) score += 25;
+    if (!best || score > best.score) best = { ex, score };
+  }
+  return best?.ex ?? null;
+}
