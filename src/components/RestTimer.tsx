@@ -55,7 +55,7 @@ export function RestTimerView({ seconds }: { seconds?: number | null }) {
   const pct = running ? Math.min(100, Math.max(0, (left / total) * 100)) : 0;
 
   return (
-    <div className={`rest ${running ? "is-running" : ""} ${finished ? "is-finished" : ""}`} role="timer" aria-live="polite" hidden={!running && !finished}>
+    <div className={`rest ${running ? "is-running" : finished ? "is-finished" : "is-idle"}`} role="timer" aria-live="polite">
       <div className="rest__bar" style={{ width: `${pct}%` }} />
       <div className="rest__body">
         <TimerIcon size={18} />
@@ -82,7 +82,11 @@ export function RestTimerView({ seconds }: { seconds?: number | null }) {
             <span className="rest__time">Go</span>
             <span className="rest__label">Rest over. Next set when ready.</span>
           </div>
-        ) : null}
+        ) : (
+          <div className="rest__text">
+            <span className="rest__label rest__label--idle">Rest timer starts when you check a set</span>
+          </div>
+        )}
       </div>
     </div>
   );

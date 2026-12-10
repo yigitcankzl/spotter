@@ -1696,3 +1696,535 @@ a {
     max-width: 460px;
   }
 }
+
+/* ── Day 2: columns, swap, summary, form, onboarding, data control ── */
+
+.cols {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.cols__main,
+.cols__side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+/* Phones: the side panel (stats, progress) comes first, the big block after it. */
+.cols__side {
+  order: -1;
+}
+
+/* Rest timer floats above the composer on phones (hidden while idle). */
+.rest {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(var(--composer-h) + 22px);
+  max-width: 736px;
+  margin: 0 auto;
+}
+.rest.is-idle {
+  display: none;
+}
+
+/* Inline swap in the set logger */
+.sl__title-row {
+  gap: 8px;
+}
+.sl__swap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  margin-left: auto;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: none;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.sl__swap.is-open {
+  color: var(--accent);
+  border-color: rgba(200, 240, 49, 0.35);
+}
+.sl__alts {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+.sl__alt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: left;
+}
+.sl__alt span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* SwapList */
+.swap {
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  overflow: hidden;
+}
+.swap--loading {
+  height: 220px;
+}
+.swap--empty,
+.swap--done {
+  padding: 16px;
+}
+.swap--done {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-2);
+}
+.swap--done b {
+  color: var(--text);
+}
+.swap__ok {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 99px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  flex: none;
+}
+.swap__from {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.swap__from span {
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.swap__from em {
+  font-style: normal;
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-left: auto;
+}
+.swap__status {
+  padding: 10px 16px;
+  font-size: 13px;
+  color: var(--pr);
+  background: var(--pr-soft);
+}
+.swap__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.swap__list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
+.swap__list li + li {
+  border-top: 1px solid var(--line-soft);
+}
+.swap__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.swap__main span {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* Workout summary */
+.sum {
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  padding: 14px 16px;
+}
+.sum--loading {
+  height: 200px;
+}
+.sum__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 99px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--pr);
+  background: var(--pr-soft);
+}
+.sum__status.is-saved {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.sum__table {
+  margin-top: 10px;
+}
+.sum__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 0;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+.sum__row + .sum__row {
+  border-top: 1px solid var(--line-soft);
+}
+.sum__row--head {
+  padding-top: 4px;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.sum__name {
+  display: flex;
+  flex-direction: column;
+  font-weight: 600;
+}
+.sum__chg {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.sum__chg--up {
+  color: var(--accent);
+}
+.sum__chg--down {
+  color: var(--pr);
+}
+.sum__last {
+  color: var(--muted);
+}
+
+/* Form guide */
+.form {
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.form__setup {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.form__setup b {
+  display: block;
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+.form__steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  display: grid;
+  gap: 8px;
+}
+.form__steps li {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 10px;
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+.form__steps li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 99px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 13px;
+}
+.form__mistakes {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--pr-soft);
+}
+.form__mistakes h4 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pr);
+}
+.form__mistakes ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.ex__src {
+  margin: 0;
+  font-size: 12px;
+  color: var(--faint);
+}
+.ex__src a {
+  color: var(--muted);
+}
+
+/* Onboarding */
+.welcome {
+  margin-bottom: 12px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid rgba(255, 181, 71, 0.3);
+}
+.welcome__title {
+  font-weight: 700;
+  color: var(--pr);
+}
+.welcome p {
+  margin: 6px 0 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.welcome__btns {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* The one demo-data control */
+.data {
+  position: relative;
+}
+.data summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px;
+  border-radius: 12px;
+}
+.data summary::-webkit-details-marker {
+  display: none;
+}
+.data:not(.data--compact) summary {
+  border: 1px solid var(--line-soft);
+  background: var(--surface);
+}
+.data__hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+.data__menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 40;
+  width: 250px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+.data__menu p {
+  margin: 0 0 4px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.data--compact summary {
+  padding: 4px;
+}
+.data--compact .data__menu {
+  top: calc(100% + 6px);
+  bottom: auto;
+  left: auto;
+  right: 0;
+}
+.demo-pill--own {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: rgba(200, 240, 49, 0.25);
+}
+
+/* Composer: shows whether Enter edits this screen or opens a new one */
+.composer__mode {
+  flex: none;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 9px;
+  border-radius: 99px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-3);
+}
+.composer__mode--edit {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* ── Desktop: use the width ── */
+@media (min-width: 960px) {
+  .rest {
+    left: calc(264px + 24px);
+    right: 24px;
+  }
+}
+@media (min-width: 1100px) {
+  .view {
+    max-width: 1120px;
+    padding-left: 32px;
+    padding-right: 32px;
+  }
+  .cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    align-items: start;
+    gap: 20px;
+  }
+  .cols__side {
+    order: 0;
+    position: sticky;
+    top: 16px;
+  }
+  .cols__side .stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .cols__side .stats > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .cols__side .rest {
+    position: static;
+    max-width: none;
+    margin: 0;
+  }
+  .cols__side .rest.is-idle {
+    display: block;
+    box-shadow: none;
+    background: var(--surface);
+    border-color: var(--line-soft);
+  }
+  .cols__side .wp__stats {
+    gap: 4px;
+  }
+  .home {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 380px;
+    column-gap: 28px;
+    align-items: start;
+  }
+  .home > :not(.home__ask) {
+    grid-column: 1;
+  }
+  .home__ask {
+    grid-column: 2;
+    grid-row: 1 / span 5;
+    padding-top: 40px;
+  }
+  .home__ask .home__label {
+    margin-top: 0;
+  }
+  .home__chips {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Loose Stats the model places one after another pack into a row instead of full-width bars. */
+.screen__body,
+.section__body,
+.cols__main,
+.cols__side {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.screen__body > *,
+.section__body > *,
+.cols__main > *,
+.cols__side > * {
+  grid-column: 1 / -1;
+}
+.screen__body > .stat,
+.section__body > .stat,
+.cols__main > .stat {
+  grid-column: span 2;
+}
+.cols__side > .stat {
+  grid-column: span 3;
+}
+@media (min-width: 1100px) {
+  /* Two charts side by side (a comparison): split the width evenly. */
+  .cols:has(.cols__side .chart) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+.sum__stats {
+  margin-top: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 700px) {
+  .sum__stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.sum__stats .stat {
+  background: var(--surface-2);
+}
+.sd {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sum__save {
+  width: 100%;
+  margin-top: 12px;
+}
+.swap__done-text {
+  flex: 1;
+}

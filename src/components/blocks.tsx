@@ -1,8 +1,8 @@
 "use client";
 
-import { useIsStreaming, useTriggerAction } from "@openuidev/react-lang";
-import type { ReactNode } from "react";
-import { ChevronIcon, HeartPulseIcon, InfoIcon, SparkIcon, TrophyIcon } from "./icons";
+import { useIsStreaming, useStateField, useTriggerAction } from "@openuidev/react-lang";
+import { useState, type ReactNode } from "react";
+import { CheckIcon, ChevronIcon, HeartPulseIcon, InfoIcon, SparkIcon, SwapIcon, TrophyIcon } from "./icons";
 
 const n = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
 const kgFmt = (v: number) => (v >= 10000 ? `${(v / 1000).toFixed(1)}t` : v.toLocaleString("en-US"));
@@ -366,6 +366,274 @@ export function ExerciseCardView({ exercise, action, actionLabel }: { exercise: 
         <a className="ex__src" href={exercise.sourceUrl} target="_blank" rel="noreferrer">
           {exercise.source}
         </a>
+      ) : null}
+    </article>
+  );
+}
+
+// ── Layout: two columns on wide screens, one column on phones ──
+
+export function ColumnsView({ main, side }: { main: ReactNode; side: ReactNode }) {
+  return (
+    <div className="cols">
+      <div className="cols__main">{main}</div>
+      <aside className="cols__side">{side}</aside>
+    </div>
+  );
+}
+
+// ── Swap ──
+
+interface SwapOptionsLike {
+  found?: boolean;
+  from?: { name?: string; muscles?: string; equipment?: string };
+  canSwap?: boolean;
+  status?: string;
+  options?: { name: string; muscles?: string; equipment?: string; why?: string }[];
+}
+
+export function SwapListView({ options, swap, onSwap }: { options: SwapOptionsLike | null | undefined; swap: unknown; onSwap: unknown }) {
+  const field = useStateField("swap", swap);
+  const trigger = useTriggerAction();
+  const streaming = useIsStreaming();
+  const [done, setDone] = useState<{ from: string; to: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const from = options?.from?.name ?? "";
+  if (!options || !from) return <div className="swap swap--loading" aria-hidden />;
+  if (options.found === false) return <div className="swap swap--empty">No exercise called “{from}” in the catalog.</div>;
+  if (done) {
+    return (
+      <div className="swap swap--done" role="status">
+        <span className="swap__ok">
+          <CheckIcon size={16} />
+        </span>
+        <div className="swap__done-text">
+          <b>{done.to}</b> replaces {done.from} in today’s workout.
+        </div>
+        <button type="button" className="btn btn--secondary btn--sm" onClick={() => trigger("What should I do today?")}>
+          Back to workout
+        </button>
+      </div>
+    );
+  }
+  const list = options.options ?? [];
+  const blocked = options.canSwap === false;
+  async function pick(to: string) {
+    if (busy || streaming || blocked || !onSwap) return;
+    setBusy(true);
+    setError(null);
+    field.setValue({ from, to } as never);
+    try {
+      await trigger(`Swap ${from}`, undefined, onSwap as never);
+      setDone({ from, to });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="swap">
+      <div className="swap__from">
+        <span>Replacing</span>
+        <b>{from}</b>
+        {options.from?.equipment ? <em>{options.from.equipment}</em> : null}
+      </div>
+      {blocked && options.status ? <div className="swap__status">{options.status}</div> : null}
+      {error ? <div className="swap__status">{error}</div> : null}
+      <ul className="swap__list">
+        {list.map((o) => (
+          <li key={o.name}>
+            <div className="swap__main">
+              <b>{o.name}</b>
+              <span>{[o.why, o.muscles].filter(Boolean).join(" · ")}</span>
+            </div>
+            {onSwap && !blocked ? (
+              <button type="button" className="btn btn--secondary btn--sm" disabled={busy || streaming} onClick={() => pick(o.name)}>
+                <SwapIcon size={14} /> Swap in
+              </button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// ── Workout summary ──
+
+interface SummaryLike {
+  found?: boolean;
+  status?: string;
+  statusLabel?: string;
+  setsLabel?: string;
+  volumeLabel?: string;
+  minutesLabel?: string;
+  compareLabel?: string;
+  prLabel?: string;
+  prCount?: number;
+  lifts?: { name: string; today: string; last: string; change: string; trend?: string }[];
+}
+
+export function WorkoutSummaryView({ summary, onSave }: { summary: SummaryLike | null | undefined; onSave?: unknown }) {
+  const trigger = useTriggerAction();
+  const [saving, setSaving] = useState(false);
+  if (!summary || summary.status === undefined) return <div className="sum sum--loading" aria-hidden />;
+  if (summary.found === false) return <div className="list list--empty">No sets logged today yet.</div>;
+  return (
+    <div className="sum">
+      <div className={`sum__status ${summary.status === "saved" ? "is-saved" : ""}`}>
+        {summary.status === "saved" ? <CheckIcon size={14} /> : null}
+        {summary.statusLabel}
+      </div>
+      <div className="stats sum__stats">
+        <StatView label="Sets" value={summary.setsLabel} />
+        <StatView label="Lifted" value={summary.volumeLabel} hint={summary.compareLabel} tone="accent" />
+        <StatView label="PRs" value={summary.prLabel} tone={summary.prCount ? "pr" : null} />
+        <StatView label="Time" value={summary.minutesLabel} />
+      </div>
+      <div className="sum__table" role="table">
+        <div className="sum__row sum__row--head" role="row">
+          <span role="columnheader">Lift</span>
+          <span role="columnheader">Today</span>
+          <span role="columnheader">Last time</span>
+        </div>
+        {(summary.lifts ?? []).map((l) => (
+          <div className="sum__row" role="row" key={l.name}>
+            <span className="sum__name">
+              {l.name}
+              <em className={`sum__chg sum__chg--${l.trend ?? "flat"}`}>{l.change}</em>
+            </span>
+            <span>{l.today}</span>
+            <span className="sum__last">{l.last}</span>
+          </div>
+        ))}
+      </div>
+      {onSave && summary.status === "open" ? (
+        <button
+          type="button"
+          className="btn btn--primary sum__save"
+          disabled={saving}
+          onClick={async () => {
+            setSaving(true);
+            try {
+              await trigger("Save workout", undefined, onSave as never);
+            } finally {
+              setSaving(false);
+            }
+          }}
+        >
+          Save workout
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+// ── Session detail ──
+
+interface SessionDetailLike {
+  found?: boolean;
+  title?: string;
+  setsLabel?: string;
+  volumeLabel?: string;
+  compareLabel?: string;
+  minutesLabel?: string;
+  lifts?: { name: string; sets: string; top?: string }[];
+}
+
+export function SessionDetailView({ session }: { session: SessionDetailLike | null | undefined }) {
+  if (!session || session.found === undefined) return <div className="sum sum--loading" aria-hidden />;
+  if (!session.found) return <div className="list list--empty">No workouts logged yet.</div>;
+  return (
+    <div className="sd">
+      <div className="stats">
+        <StatView label="Workout" value={session.title} />
+        <StatView label="Sets" value={session.setsLabel} />
+        <StatView label="Lifted" value={session.volumeLabel} hint={session.compareLabel} tone="accent" />
+      </div>
+    <ul className="list">
+      {(session.lifts ?? []).map((l) => (
+        <li key={l.name} className="list__item">
+          <div className="list__main">
+            <div className="list__title">{l.name}</div>
+            <div className="list__sub">{l.sets}</div>
+          </div>
+          {l.top ? (
+            <div className="list__side">
+              <b>{l.top}</b>
+              <span>top set</span>
+            </div>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+    </div>
+  );
+}
+
+// ── Form guide ──
+
+interface FormGuideLike {
+  found?: boolean;
+  hasGuide?: boolean;
+  name?: string;
+  muscles?: string;
+  equipment?: string;
+  setup?: string;
+  steps?: string[];
+  mistakes?: string[];
+  description?: string;
+  source?: string;
+  sourceUrl?: string;
+}
+
+export function FormGuideView({ guide }: { guide: FormGuideLike | null | undefined }) {
+  if (!guide || !guide.name) return <div className="ex ex--loading" aria-hidden />;
+  if (guide.found === false) return <div className="ex">No exercise called “{guide.name}” in the catalog.</div>;
+  return (
+    <article className="form">
+      <div className="ex__chips">
+        {guide.muscles ? <span className="pill pill--accent">{guide.muscles}</span> : null}
+        {guide.equipment ? <span className="pill">{guide.equipment}</span> : null}
+      </div>
+      {guide.setup ? (
+        <p className="form__setup">
+          <b>Setup</b> {guide.setup}
+        </p>
+      ) : null}
+      {guide.steps?.length ? (
+        <ol className="form__steps">
+          {guide.steps.map((st, i) => (
+            <li key={i}>{st}</li>
+          ))}
+        </ol>
+      ) : null}
+      {guide.mistakes?.length ? (
+        <div className="form__mistakes">
+          <h4>Common mistakes</h4>
+          <ul>
+            {guide.mistakes.map((m, i) => (
+              <li key={i}>{m}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {!guide.hasGuide && guide.description ? <p className="ex__desc">{guide.description}</p> : null}
+      {guide.source ? (
+        <p className="ex__src">
+          Source: {guide.source}
+          {guide.sourceUrl ? (
+            <>
+              {" "}
+              ·{" "}
+              <a href={guide.sourceUrl} target="_blank" rel="noreferrer">
+                wger catalog entry
+              </a>
+            </>
+          ) : null}
+        </p>
       ) : null}
     </article>
   );

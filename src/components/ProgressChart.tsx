@@ -52,20 +52,27 @@ export function ProgressChartView({ history, metric }: { history: History | null
     );
   }
 
-  const height = 200;
+  const height = width > 560 ? 240 : 200;
   const pad = { l: 8, r: 40, t: 16, b: 26 };
+  const deloadStrip = 16;
   const ready = points.length > 0 && width > 0;
+  // The line and the scale follow working sets only. Deload sessions (planned light weeks) sit
+  // as hollow markers on a strip under the plot so they don't read as a strength drop.
+  const working = points.map((_, i) => i).filter((i) => !points[i].deload);
+  const lineIdx = working.length ? working : points.map((_, i) => i);
+  const hasDeload = working.length > 0 && working.length < points.length;
   let lo = 0,
     hi = 1;
   if (points.length) {
-    lo = Math.min(...values);
-    hi = Math.max(...values);
+    lo = Math.min(...lineIdx.map((i) => values[i]));
+    hi = Math.max(...lineIdx.map((i) => values[i]));
     const range = Math.max(5, hi - lo);
     lo = Math.floor((lo - range * 0.15) / 5) * 5;
     hi = Math.ceil((hi + range * 0.12) / 5) * 5;
   }
   const iw = Math.max(1, width - pad.l - pad.r);
-  const ih = height - pad.t - pad.b;
+  const ih = height - pad.t - pad.b - (hasDeload ? deloadStrip : 0);
+  const stripY = pad.t + ih + deloadStrip / 2 + 2;
   // Time scale: a missed week shows as a gap, not as an evenly spaced point.
   const days = points.map((p, i) => (p.date ? Date.parse(p.date) / 86400000 : i * 7));
   const d0 = days[0] ?? 0;
@@ -73,8 +80,9 @@ export function ProgressChartView({ history, metric }: { history: History | null
   const x = (i: number) => pad.l + (points.length <= 1 ? iw / 2 : ((days[i] - d0) / span) * iw);
   const y = (v: number) => pad.t + ih - ((v - lo) / (hi - lo || 1)) * ih;
   const ticks = [lo, Math.round((lo + hi) / 2 / 5) * 5, hi];
-  const path = values.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
-  const area = ready ? `${path}L${x(points.length - 1)},${pad.t + ih}L${x(0)},${pad.t + ih}Z` : "";
+  const py = (i: number) => (points[i].deload && hasDeload ? stripY : y(values[i]));
+  const path = lineIdx.map((i, k) => `${k ? "L" : "M"}${x(i).toFixed(1)},${y(values[i]).toFixed(1)}`).join("");
+  const area = ready ? `${path}L${x(lineIdx.at(-1)!)},${pad.t + ih}L${x(lineIdx[0])},${pad.t + ih}Z` : "";
   const latest = history?.latest;
   const change = history?.summary?.changeKg ?? 0;
   const lastPR = points.reduce((acc, p, i) => (p.isPR ? i : acc), -1);
@@ -134,10 +142,15 @@ export function ProgressChartView({ history, metric }: { history: History | null
               </g>
             ))}
             <path d={area} fill="url(#chartFill)" />
+            {hasDeload ? (
+              <text x={pad.l} y={stripY + 4} className="chart__axis">
+                Deload
+              </text>
+            ) : null}
             <path d={path} fill="none" stroke="var(--accent)" strokeWidth={2.25} strokeLinejoin="round" strokeLinecap="round" />
             {points.map((p, i) =>
               p.deload ? (
-                <circle key={i} cx={x(i)} cy={y(values[i])} r={4} className="chart__deload" />
+                <circle key={i} cx={x(i)} cy={py(i)} r={4} className="chart__deload" />
               ) : p.isPR ? (
                 <g key={i}>
                   <circle cx={x(i)} cy={y(values[i])} r={i === lastPR ? 6 : 4.5} className="chart__pr" />
@@ -167,7 +180,7 @@ export function ProgressChartView({ history, metric }: { history: History | null
             {h !== null ? (
               <g pointerEvents="none">
                 <line x1={x(h)} x2={x(h)} y1={pad.t} y2={pad.t + ih} className="chart__cross" />
-                <circle cx={x(h)} cy={y(values[h])} r={6} className="chart__hover-dot" />
+                <circle cx={x(h)} cy={py(h)} r={6} className="chart__hover-dot" />
               </g>
             ) : null}
           </svg>
@@ -188,9 +201,9 @@ export function ProgressChartView({ history, metric }: { history: History | null
         ) : null}
       </div>
       <div className="chart__legend">
-        <span><i className="lg lg--dot" /> Session</span>
+        <span><i className="lg lg--dot" /> Working session</span>
         <span><i className="lg lg--pr" /> PR</span>
-        {points.some((p) => p.deload) ? <span><i className="lg lg--deload" /> Deload</span> : null}
+        {hasDeload ? <span><i className="lg lg--deload" /> Deload week, not in the line</span> : null}
       </div>
     </div>
   );

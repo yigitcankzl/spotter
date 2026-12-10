@@ -2,7 +2,7 @@
 
 import { useIsStreaming, useStateField, useTriggerAction } from "@openuidev/react-lang";
 import { useEffect, useRef, useState } from "react";
-import { CheckIcon, PlusIcon } from "./icons";
+import { CheckIcon, PlusIcon, SwapIcon } from "./icons";
 
 export interface PlanSet {
   index: number;
@@ -19,6 +19,8 @@ export interface PlanExercise {
   note?: string;
   restSec?: number;
   swappedFrom?: string | null;
+  canSwap?: boolean;
+  alternatives?: { name: string; why?: string }[];
   doneSets?: number;
   totalSets?: number;
   sets: PlanSet[];
@@ -42,12 +44,19 @@ export function SetLoggerView({
   exercise,
   logged,
   onLog,
+  swap,
+  onSwap,
 }: {
   exercise: PlanExercise | null | undefined;
   logged: unknown;
   onLog: unknown;
+  swap?: unknown;
+  onSwap?: unknown;
 }) {
   const field = useStateField("set", logged);
+  const swapField = useStateField("swap", swap);
+  const [swapOpen, setSwapOpen] = useState(false);
+  const [swapping, setSwapping] = useState(false);
   const triggerAction = useTriggerAction();
   const streaming = useIsStreaming();
   const [rows, setRows] = useState<Row[]>(() => rowsFrom(exercise));
@@ -96,6 +105,21 @@ export function SetLoggerView({
     }
   }
 
+  const alts = exercise.alternatives ?? [];
+  const swappable = !!onSwap && exercise.canSwap !== false && done === 0 && alts.length > 0;
+
+  async function doSwap(to: string) {
+    if (!canLog || swapping) return;
+    setSwapping(true);
+    swapField.setValue({ from: exercise!.name, to } as never);
+    try {
+      await triggerAction(`Swap ${exercise!.name}`, undefined, onSwap as never);
+      setSwapOpen(false);
+    } finally {
+      setSwapping(false);
+    }
+  }
+
   function addSet() {
     const last = rows.at(-1);
     setRows((rs) => [...rs, { kg: last?.kg ?? "", reps: last?.reps ?? "", done: false, prev: "–" }]);
@@ -106,6 +130,17 @@ export function SetLoggerView({
       <header className="sl__head">
         <div className="sl__title-row">
           <h3 className="sl__name">{exercise.name}</h3>
+          {swappable ? (
+            <button
+              type="button"
+              className={`sl__swap ${swapOpen ? "is-open" : ""}`}
+              onClick={() => setSwapOpen((o) => !o)}
+              aria-expanded={swapOpen}
+              disabled={!canLog}
+            >
+              <SwapIcon size={14} /> Swap
+            </button>
+          ) : null}
           <span className={`sl__count ${done === rows.length && rows.length ? "is-complete" : ""}`}>
             {done}/{rows.length}
           </span>
@@ -116,6 +151,16 @@ export function SetLoggerView({
             .join("  ·  ")}
         </div>
         {exercise.note ? <div className="sl__note">{exercise.note}</div> : null}
+        {swapOpen && swappable ? (
+          <div className="sl__alts" role="group" aria-label={`Alternatives for ${exercise.name}`}>
+            {alts.map((a) => (
+              <button key={a.name} type="button" className="sl__alt" disabled={swapping} onClick={() => doSwap(a.name)}>
+                <b>{a.name}</b>
+                {a.why ? <span>{a.why}</span> : null}
+              </button>
+            ))}
+          </div>
+        ) : null}
       </header>
 
       <div className="sl__table" role="table">

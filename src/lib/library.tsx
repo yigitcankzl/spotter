@@ -4,20 +4,25 @@ import { action, createLibrary, defineComponent, reactive } from "@openuidev/rea
 import { z } from "zod/v4";
 import {
   ActionButtonView,
+  ColumnsView,
   ExerciseCardView,
   FollowUpsView,
+  FormGuideView,
   HealthNoteView,
   MuscleVolumeView,
   NoteView,
   RecordListView,
   ScreenView,
   SectionView,
+  SessionDetailView,
   SessionListView,
   StatRowView,
   StatView,
+  SwapListView,
   TextView,
   WeekStripView,
   WorkoutProgressView,
+  WorkoutSummaryView,
 } from "../components/blocks";
 import { ProgressChartView } from "../components/ProgressChart";
 import { RestTimerView } from "../components/RestTimer";
@@ -94,13 +99,17 @@ const WorkoutProgress = defineComponent({
 const SetLogger = defineComponent({
   name: "SetLogger",
   description:
-    "Strong/Hevy-style set table for one exercise: previous, kg, reps, check. exercise = one item of get_today_plan.exercises. logged = the $set binding. onLog = the action that saves the set and refreshes the plan.",
+    "Strong/Hevy-style set table for one exercise: previous, kg, reps, check, plus a Swap menu with catalog alternatives. exercise = one item of get_today_plan.exercises. logged = the $set binding. onLog = the action that saves the set and refreshes the plan. swap = the $swap binding, onSwap = the action that runs swap_exercise and refreshes the plan.",
   props: z.object({
     exercise: data,
     logged: reactive(z.any()),
     onLog: action(),
+    swap: reactive(z.any().optional()),
+    onSwap: action().optional(),
   }),
-  component: ({ props }) => <SetLoggerView exercise={props.exercise} logged={props.logged} onLog={props.onLog} />,
+  component: ({ props }) => (
+    <SetLoggerView exercise={props.exercise} logged={props.logged} onLog={props.onLog} swap={props.swap} onSwap={props.onSwap} />
+  ),
 });
 
 const RestTimer = defineComponent({
@@ -152,6 +161,35 @@ const ExerciseCard = defineComponent({
   component: ({ props }) => <ExerciseCardView exercise={props.exercise} action={props.action} actionLabel={props.actionLabel} />,
 });
 
+const SwapList = defineComponent({
+  name: "SwapList",
+  description:
+    "Alternatives for one exercise, each with a 'Swap in' button. options = the whole swap_options result. swap = the $swap binding. onSwap = the action that runs swap_exercise.",
+  props: z.object({ options: data, swap: reactive(z.any()), onSwap: action() }),
+  component: ({ props }) => <SwapListView options={props.options} swap={props.swap} onSwap={props.onSwap} />,
+});
+
+const WorkoutSummary = defineComponent({
+  name: "WorkoutSummary",
+  description: "The finished-workout card: saved badge, sets, kg lifted vs last time, PR count, time, a table of each lift today vs last time, and its own Save workout button (hidden once saved). summary = the whole workout_summary result. onSave = the action that runs finish_workout and refreshes the summary.",
+  props: z.object({ summary: data, onSave: action().optional() }),
+  component: ({ props }) => <WorkoutSummaryView summary={props.summary} onSave={props.onSave} />,
+});
+
+const SessionDetail = defineComponent({
+  name: "SessionDetail",
+  description: "One past workout: day, sets and kg lifted vs the same day before, then every lift and set. session = the whole session_detail result.",
+  props: z.object({ session: data }),
+  component: ({ props }) => <SessionDetailView session={props.session} />,
+});
+
+const FormGuide = defineComponent({
+  name: "FormGuide",
+  description: "Curated setup, steps and common mistakes for one lift, with its source. guide = the whole form_guide result.",
+  props: z.object({ guide: data }),
+  component: ({ props }) => <FormGuideView guide={props.guide} />,
+});
+
 const blockRefs = [
   StatRow.ref,
   Stat.ref,
@@ -169,6 +207,10 @@ const blockRefs = [
   SessionList.ref,
   RecordList.ref,
   ExerciseCard.ref,
+  SwapList.ref,
+  WorkoutSummary.ref,
+  SessionDetail.ref,
+  FormGuide.ref,
 ] as const;
 
 const Section = defineComponent({
@@ -181,13 +223,24 @@ const Section = defineComponent({
   component: ({ props, renderNode }) => <SectionView title={props.title}>{renderNode(props.children)}</SectionView>,
 });
 
+const Columns = defineComponent({
+  name: "Columns",
+  description:
+    "Two columns on a wide screen (main ~2/3, side ~1/3), stacked on a phone. Use it when a screen has one big block (chart, exercise list, table) plus stats or controls that belong beside it.",
+  props: z.object({
+    main: z.array(z.union([Section.ref, ...blockRefs])),
+    side: z.array(z.union([Section.ref, ...blockRefs])),
+  }),
+  component: ({ props, renderNode }) => <ColumnsView main={renderNode(props.main)} side={renderNode(props.side)} />,
+});
+
 const Screen = defineComponent({
   name: "Screen",
   description: "The whole app screen. title is short (2-4 words), subtitle is one short line.",
   props: z.object({
     title: z.any(),
     subtitle: z.any().optional(),
-    children: z.array(z.union([Section.ref, ...blockRefs])),
+    children: z.array(z.union([Columns.ref, Section.ref, ...blockRefs])),
   }),
   component: ({ props, renderNode }) => (
     <ScreenView title={props.title == null ? "" : String(props.title)} subtitle={props.subtitle == null ? null : String(props.subtitle)}>
@@ -200,6 +253,7 @@ export const library = createLibrary({
   root: "Screen",
   components: [
     Screen,
+    Columns,
     Section,
     StatRow,
     Stat,
@@ -217,20 +271,25 @@ export const library = createLibrary({
     SessionList,
     RecordList,
     ExerciseCard,
+    SwapList,
+    WorkoutSummary,
+    SessionDetail,
+    FormGuide,
   ],
   componentGroups: [
-    { name: "Layout", components: ["Screen", "Section", "StatRow", "Stat", "Text", "Note", "FollowUps", "Button"] },
+    { name: "Layout", components: ["Screen", "Columns", "Section", "StatRow", "Stat", "Text", "Note", "FollowUps", "Button"] },
     {
       name: "Workout",
-      components: ["WorkoutProgress", "SetLogger", "RestTimer"],
+      components: ["WorkoutProgress", "SetLogger", "RestTimer", "SwapList", "WorkoutSummary"],
       notes: [
-        "- A workout screen renders one SetLogger per exercise with @Each over plan.exercises, wired to a log_set Mutation through the $set binding (see the example).",
+        "- SetLogger and SwapList write to a $binding and then run an action; see the patterns below for the exact wiring.",
       ],
     },
     {
-      name: "Progress & volume",
-      components: ["ProgressChart", "MuscleVolume", "WeekStrip", "SessionList", "RecordList", "ExerciseCard"],
+      name: "History & progress",
+      components: ["ProgressChart", "MuscleVolume", "WeekStrip", "SessionList", "SessionDetail", "RecordList"],
     },
+    { name: "Exercises", components: ["ExerciseCard", "FormGuide"] },
     { name: "Safety", components: ["HealthNote"] },
   ],
 });

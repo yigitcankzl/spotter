@@ -2,11 +2,15 @@
   "root": "Screen",
   "components": {
     "Screen": {
-      "signature": "Screen(title: any, subtitle?: any, children: (Section | StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard)[])",
+      "signature": "Screen(title: any, subtitle?: any, children: (Columns | Section | StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide)[])",
       "description": "The whole app screen. title is short (2-4 words), subtitle is one short line."
     },
+    "Columns": {
+      "signature": "Columns(main: (Section | StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide)[], side: (Section | StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide)[])",
+      "description": "Two columns on a wide screen (main ~2/3, side ~1/3), stacked on a phone. Use it when a screen has one big block (chart, exercise list, table) plus stats or controls that belong beside it."
+    },
     "Section": {
-      "signature": "Section(title?: string, children: (StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard)[])",
+      "signature": "Section(title?: string, children: (StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide)[])",
       "description": "A titled group on the screen."
     },
     "StatRow": {
@@ -42,8 +46,8 @@
       "description": "Progress ring for today's workout: sets done, time estimate, kg lifted. Pass the whole get_today_plan result."
     },
     "SetLogger": {
-      "signature": "SetLogger(exercise: any, logged: $binding<any>, onLog: ActionExpression)",
-      "description": "Strong/Hevy-style set table for one exercise: previous, kg, reps, check. exercise = one item of get_today_plan.exercises. logged = the $set binding. onLog = the action that saves the set and refreshes the plan."
+      "signature": "SetLogger(exercise: any, logged: $binding<any>, onLog: ActionExpression, swap?: $binding<any>, onSwap?: ActionExpression)",
+      "description": "Strong/Hevy-style set table for one exercise: previous, kg, reps, check, plus a Swap menu with catalog alternatives. exercise = one item of get_today_plan.exercises. logged = the $set binding. onLog = the action that saves the set and refreshes the plan. swap = the $swap binding, onSwap = the action that runs swap_exercise and refreshes the plan."
     },
     "RestTimer": {
       "signature": "RestTimer(seconds?: number)",
@@ -72,6 +76,22 @@
     "ExerciseCard": {
       "signature": "ExerciseCard(exercise: any, action?: ActionExpression, actionLabel?: string)",
       "description": "One exercise: muscles, equipment, how-to, the lifter's last sets. exercise = an exercise_info result or one search_exercises result. Optional button."
+    },
+    "SwapList": {
+      "signature": "SwapList(options: any, swap: $binding<any>, onSwap: ActionExpression)",
+      "description": "Alternatives for one exercise, each with a 'Swap in' button. options = the whole swap_options result. swap = the $swap binding. onSwap = the action that runs swap_exercise."
+    },
+    "WorkoutSummary": {
+      "signature": "WorkoutSummary(summary: any, onSave?: ActionExpression)",
+      "description": "The finished-workout card: saved badge, sets, kg lifted vs last time, PR count, time, a table of each lift today vs last time, and its own Save workout button (hidden once saved). summary = the whole workout_summary result. onSave = the action that runs finish_workout and refreshes the summary."
+    },
+    "SessionDetail": {
+      "signature": "SessionDetail(session: any)",
+      "description": "One past workout: day, sets and kg lifted vs the same day before, then every lift and set. session = the whole session_detail result."
+    },
+    "FormGuide": {
+      "signature": "FormGuide(guide: any)",
+      "description": "Curated setup, steps and common mistakes for one lift, with its source. guide = the whole form_guide result."
     }
   },
   "componentGroups": [
@@ -79,6 +99,7 @@
       "name": "Layout",
       "components": [
         "Screen",
+        "Columns",
         "Section",
         "StatRow",
         "Stat",
@@ -93,21 +114,30 @@
       "components": [
         "WorkoutProgress",
         "SetLogger",
-        "RestTimer"
+        "RestTimer",
+        "SwapList",
+        "WorkoutSummary"
       ],
       "notes": [
-        "- A workout screen renders one SetLogger per exercise with @Each over plan.exercises, wired to a log_set Mutation through the $set binding (see the example)."
+        "- SetLogger and SwapList write to a $binding and then run an action; see the patterns below for the exact wiring."
       ]
     },
     {
-      "name": "Progress & volume",
+      "name": "History & progress",
       "components": [
         "ProgressChart",
         "MuscleVolume",
         "WeekStrip",
         "SessionList",
-        "RecordList",
-        "ExerciseCard"
+        "SessionDetail",
+        "RecordList"
+      ]
+    },
+    {
+      "name": "Exercises",
+      "components": [
+        "ExerciseCard",
+        "FormGuide"
       ]
     },
     {
@@ -123,6 +153,9 @@
     "properties": {
       "Screen": {
         "$ref": "#/$defs/Screen"
+      },
+      "Columns": {
+        "$ref": "#/$defs/Columns"
       },
       "Section": {
         "$ref": "#/$defs/Section"
@@ -174,10 +207,23 @@
       },
       "ExerciseCard": {
         "$ref": "#/$defs/ExerciseCard"
+      },
+      "SwapList": {
+        "$ref": "#/$defs/SwapList"
+      },
+      "WorkoutSummary": {
+        "$ref": "#/$defs/WorkoutSummary"
+      },
+      "SessionDetail": {
+        "$ref": "#/$defs/SessionDetail"
+      },
+      "FormGuide": {
+        "$ref": "#/$defs/FormGuide"
       }
     },
     "required": [
       "Screen",
+      "Columns",
       "Section",
       "StatRow",
       "Stat",
@@ -194,7 +240,11 @@
       "WeekStrip",
       "SessionList",
       "RecordList",
-      "ExerciseCard"
+      "ExerciseCard",
+      "SwapList",
+      "WorkoutSummary",
+      "SessionDetail",
+      "FormGuide"
     ],
     "additionalProperties": false,
     "$defs": {
@@ -204,6 +254,90 @@
           "title": {},
           "subtitle": {},
           "children": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Columns"
+                },
+                {
+                  "$ref": "#/$defs/Section"
+                },
+                {
+                  "$ref": "#/$defs/StatRow"
+                },
+                {
+                  "$ref": "#/$defs/Stat"
+                },
+                {
+                  "$ref": "#/$defs/Text"
+                },
+                {
+                  "$ref": "#/$defs/Note"
+                },
+                {
+                  "$ref": "#/$defs/HealthNote"
+                },
+                {
+                  "$ref": "#/$defs/FollowUps"
+                },
+                {
+                  "$ref": "#/$defs/Button"
+                },
+                {
+                  "$ref": "#/$defs/WorkoutProgress"
+                },
+                {
+                  "$ref": "#/$defs/SetLogger"
+                },
+                {
+                  "$ref": "#/$defs/RestTimer"
+                },
+                {
+                  "$ref": "#/$defs/ProgressChart"
+                },
+                {
+                  "$ref": "#/$defs/MuscleVolume"
+                },
+                {
+                  "$ref": "#/$defs/WeekStrip"
+                },
+                {
+                  "$ref": "#/$defs/SessionList"
+                },
+                {
+                  "$ref": "#/$defs/RecordList"
+                },
+                {
+                  "$ref": "#/$defs/ExerciseCard"
+                },
+                {
+                  "$ref": "#/$defs/SwapList"
+                },
+                {
+                  "$ref": "#/$defs/WorkoutSummary"
+                },
+                {
+                  "$ref": "#/$defs/SessionDetail"
+                },
+                {
+                  "$ref": "#/$defs/FormGuide"
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "title",
+          "children"
+        ],
+        "additionalProperties": false,
+        "description": "The whole app screen. title is short (2-4 words), subtitle is one short line."
+      },
+      "Columns": {
+        "type": "object",
+        "properties": {
+          "main": {
             "type": "array",
             "items": {
               "anyOf": [
@@ -257,17 +391,99 @@
                 },
                 {
                   "$ref": "#/$defs/ExerciseCard"
+                },
+                {
+                  "$ref": "#/$defs/SwapList"
+                },
+                {
+                  "$ref": "#/$defs/WorkoutSummary"
+                },
+                {
+                  "$ref": "#/$defs/SessionDetail"
+                },
+                {
+                  "$ref": "#/$defs/FormGuide"
+                }
+              ]
+            }
+          },
+          "side": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Section"
+                },
+                {
+                  "$ref": "#/$defs/StatRow"
+                },
+                {
+                  "$ref": "#/$defs/Stat"
+                },
+                {
+                  "$ref": "#/$defs/Text"
+                },
+                {
+                  "$ref": "#/$defs/Note"
+                },
+                {
+                  "$ref": "#/$defs/HealthNote"
+                },
+                {
+                  "$ref": "#/$defs/FollowUps"
+                },
+                {
+                  "$ref": "#/$defs/Button"
+                },
+                {
+                  "$ref": "#/$defs/WorkoutProgress"
+                },
+                {
+                  "$ref": "#/$defs/SetLogger"
+                },
+                {
+                  "$ref": "#/$defs/RestTimer"
+                },
+                {
+                  "$ref": "#/$defs/ProgressChart"
+                },
+                {
+                  "$ref": "#/$defs/MuscleVolume"
+                },
+                {
+                  "$ref": "#/$defs/WeekStrip"
+                },
+                {
+                  "$ref": "#/$defs/SessionList"
+                },
+                {
+                  "$ref": "#/$defs/RecordList"
+                },
+                {
+                  "$ref": "#/$defs/ExerciseCard"
+                },
+                {
+                  "$ref": "#/$defs/SwapList"
+                },
+                {
+                  "$ref": "#/$defs/WorkoutSummary"
+                },
+                {
+                  "$ref": "#/$defs/SessionDetail"
+                },
+                {
+                  "$ref": "#/$defs/FormGuide"
                 }
               ]
             }
           }
         },
         "required": [
-          "title",
-          "children"
+          "main",
+          "side"
         ],
         "additionalProperties": false,
-        "description": "The whole app screen. title is short (2-4 words), subtitle is one short line."
+        "description": "Two columns on a wide screen (main ~2/3, side ~1/3), stacked on a phone. Use it when a screen has one big block (chart, exercise list, table) plus stats or controls that belong beside it."
       },
       "Section": {
         "type": "object",
@@ -326,6 +542,18 @@
                 },
                 {
                   "$ref": "#/$defs/ExerciseCard"
+                },
+                {
+                  "$ref": "#/$defs/SwapList"
+                },
+                {
+                  "$ref": "#/$defs/WorkoutSummary"
+                },
+                {
+                  "$ref": "#/$defs/SessionDetail"
+                },
+                {
+                  "$ref": "#/$defs/FormGuide"
                 }
               ]
             }
@@ -542,6 +770,10 @@
           "logged": {},
           "onLog": {
             "$ref": "#/$defs/ActionExpression"
+          },
+          "swap": {},
+          "onSwap": {
+            "$ref": "#/$defs/ActionExpression"
           }
         },
         "required": [
@@ -550,7 +782,7 @@
           "onLog"
         ],
         "additionalProperties": false,
-        "description": "Strong/Hevy-style set table for one exercise: previous, kg, reps, check. exercise = one item of get_today_plan.exercises. logged = the $set binding. onLog = the action that saves the set and refreshes the plan."
+        "description": "Strong/Hevy-style set table for one exercise: previous, kg, reps, check, plus a Swap menu with catalog alternatives. exercise = one item of get_today_plan.exercises. logged = the $set binding. onLog = the action that saves the set and refreshes the plan. swap = the $swap binding, onSwap = the action that runs swap_exercise and refreshes the plan."
       },
       "RestTimer": {
         "type": "object",
@@ -647,6 +879,59 @@
         ],
         "additionalProperties": false,
         "description": "One exercise: muscles, equipment, how-to, the lifter's last sets. exercise = an exercise_info result or one search_exercises result. Optional button."
+      },
+      "SwapList": {
+        "type": "object",
+        "properties": {
+          "options": {},
+          "swap": {},
+          "onSwap": {
+            "$ref": "#/$defs/ActionExpression"
+          }
+        },
+        "required": [
+          "options",
+          "swap",
+          "onSwap"
+        ],
+        "additionalProperties": false,
+        "description": "Alternatives for one exercise, each with a 'Swap in' button. options = the whole swap_options result. swap = the $swap binding. onSwap = the action that runs swap_exercise."
+      },
+      "WorkoutSummary": {
+        "type": "object",
+        "properties": {
+          "summary": {},
+          "onSave": {
+            "$ref": "#/$defs/ActionExpression"
+          }
+        },
+        "required": [
+          "summary"
+        ],
+        "additionalProperties": false,
+        "description": "The finished-workout card: saved badge, sets, kg lifted vs last time, PR count, time, a table of each lift today vs last time, and its own Save workout button (hidden once saved). summary = the whole workout_summary result. onSave = the action that runs finish_workout and refreshes the summary."
+      },
+      "SessionDetail": {
+        "type": "object",
+        "properties": {
+          "session": {}
+        },
+        "required": [
+          "session"
+        ],
+        "additionalProperties": false,
+        "description": "One past workout: day, sets and kg lifted vs the same day before, then every lift and set. session = the whole session_detail result."
+      },
+      "FormGuide": {
+        "type": "object",
+        "properties": {
+          "guide": {}
+        },
+        "required": [
+          "guide"
+        ],
+        "additionalProperties": false,
+        "description": "Curated setup, steps and common mistakes for one lift, with its source. guide = the whole form_guide result."
       }
     }
   }

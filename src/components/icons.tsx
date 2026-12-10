@@ -87,3 +87,16 @@ export const ChevronIcon = (p: P) => (
     <path d="M9 6l6 6-6 6" />
   </svg>
 );
+export const SwapIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M7 4L3 8l4 4" />
+    <path d="M3 8h14" />
+    <path d="M17 12l4 4-4 4" />
+    <path d="M21 16H7" />
+  </svg>
+);
+export const BackIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M15 5l-7 7 7 7" />
+  </svg>
+);
