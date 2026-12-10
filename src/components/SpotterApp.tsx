@@ -8,6 +8,7 @@ import { loadDB, resetDemo, startFresh, subscribe } from "@/lib/store";
 import { homeSummary, toolProvider } from "@/lib/tools";
 import { ArrowUpIcon, CloseIcon, DumbbellIcon, PenStar, PinIcon, RefreshIcon } from "./icons";
 import { WeekStripView } from "./blocks";
+import { enterWorkoutMode, useWorkoutMode, WorkoutModeHost } from "./WorkoutMode";
 
 interface Pin {
   id: string;
@@ -41,6 +42,13 @@ const SUGGESTIONS = [
   "How do I squat?",
   "My knee hurts, what can I do on leg day?",
 ];
+
+// The summary that workout mode's Finish opens: a fixed program, no model call.
+const SUMMARY_PROGRAM = `root = Screen(sum.screenTitle, sum.subtitle, [card, prs])
+sum = Query("workout_summary", {}, {lifts: [], prs: []})
+save = Mutation("finish_workout", {})
+card = WorkoutSummary(sum, Action([@Run(save), @Run(sum)]))
+prs = RecordList(sum.prs)`;
 
 const PINS_KEY = "spotter.pins.v1";
 const WELCOME_KEY = "spotter.welcome.v1";
@@ -80,6 +88,14 @@ export default function SpotterApp() {
   const abortRef = useRef<AbortController | null>(null);
   const mainRef = useRef<HTMLDivElement>(null);
   const dbVersion = useDbVersion();
+  // Sets logged in workout mode: re-run the screen's queries when the mode closes or minimises.
+  const mode = useWorkoutMode();
+  const modeOpen = !!mode && !mode.minimized;
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !modeOpen) setRenderKey((k) => k + 1);
+    wasOpen.current = modeOpen;
+  }, [modeOpen]);
 
   useEffect(() => {
     loadDB();
@@ -167,6 +183,14 @@ export default function SpotterApp() {
     mainRef.current?.scrollTo({ top: 0 });
   };
 
+  const openSummary = () => {
+    abortRef.current?.abort();
+    setErrors([]);
+    setView({ kind: "screen", question: "Finish my workout", program: SUMMARY_PROGRAM, streamText: "", base: null, streaming: false, pinId: null, error: null });
+    setRenderKey((k) => k + 1);
+    mainRef.current?.scrollTo({ top: 0 });
+  };
+
   const pinCurrent = () => {
     if (view.kind !== "screen" || view.streaming || !view.program) return;
     if (view.pinId) {
@@ -246,6 +270,7 @@ export default function SpotterApp() {
           </button>
           <div className="topbar__right">{mounted ? <DataControl key={dbVersion} onData={onData} compact /> : null}</div>
         </header>
+        {mounted ? <WorkoutModeHost onFinish={openSummary} /> : null}
         {pins.length ? (
           <div className="pinrow">
             <PinList pins={pins} activeId={view.kind === "screen" ? view.pinId : null} onOpen={openPin} horizontal />
@@ -468,7 +493,7 @@ function Home({ onAsk, onData }: { onAsk: (q: string) => void; onData: (a: "demo
             </div>
           </div>
         ) : null}
-        <button className="today-card" onClick={() => onAsk("What should I do today?")}>
+        <button className="today-card" onClick={() => (plan.status === "done" ? onAsk("What should I do today?") : enterWorkoutMode())}>
           <div className="today-card__kicker">{plan.scheduledToday ? "Today" : "Next up"}</div>
           <div className="today-card__title">{plan.day}</div>
           <div className="today-card__meta">
@@ -480,6 +505,11 @@ function Home({ onAsk, onData }: { onAsk: (q: string) => void; onData: (a: "demo
             <ArrowUpIcon size={16} style={{ transform: "rotate(90deg)" }} />
           </span>
         </button>
+        {plan.status === "done" ? null : (
+          <button className="home__plan" onClick={() => onAsk("What should I do today?")}>
+            Or see the whole plan on one screen
+          </button>
+        )}
         <div className="home__week">
           <div>
             <b>{week.sessionsLabel}</b>

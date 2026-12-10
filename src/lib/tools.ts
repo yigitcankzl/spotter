@@ -129,6 +129,10 @@ function getTodayPlan(args: Args = {}) {
       muscles: info.primary.join(" · "),
       equipment: info.equipment.join(", "),
       restSec: planned?.restSec ?? 90,
+      /** kg added per step by the overload rule; the workout mode's kg stepper uses it */
+      step: planned?.step || 2.5,
+      reps,
+      suggestedKg: hint.kg,
       target: `${ex.sets.length} × ${reps}`,
       note: ex.swappedFrom ? `Swapped in for ${getExercise(ex.swappedFrom).name}` : hint.note,
       swappedFrom: ex.swappedFrom ?? null,
