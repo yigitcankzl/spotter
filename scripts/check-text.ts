@@ -1,0 +1,21 @@
+// Self-check for the program-text helpers: `node scripts/check-text.ts`
+import assert from "node:assert/strict";
+import { adoptOrphans, changedStatements, fixPlanTitle, hoistQueries, splitStatements, completeStatements, intentOf, statementNames } from "../src/lib/program-text.ts";
+
+const edits = ["make it shorter", "swap squats", "show 8 weeks instead", "add deadlift", "can you make this shorter", "remove the chart"];
+const fresh = ["what did I do last time?", "plan a 30-min workout, I'm short on time", "compare my squat and deadlift", "what are my PRs?", "my knee hurts", "how do I squat?", "How's my bench going?"];
+for (const q of edits) assert.equal(intentOf(q, true), "edit", q);
+for (const q of fresh) assert.equal(intentOf(q, true), "new", q);
+assert.equal(intentOf("make it shorter", false), "new");
+
+const partial = 'root = Screen("A", [b, c])\nb = Query("x", {a: "1\\n2"}, {})\nc = Section("S", [\n  d,\n';
+assert.equal(completeStatements(partial), 'root = Screen("A", [b, c])\nb = Query("x", {a: "1\\n2"}, {})');
+assert.deepEqual(statementNames('root = X()\n$set = null\nplan = Query("a")'), ["root", "$set", "plan"]);
+assert.equal(adoptOrphans('root = Screen("A", "b", [x])\nx = Text("t")\nFollowUps(["q"])'), 'root = Screen("A", "b", [x, extra1])\nx = Text("t")\nextra1 = FollowUps(["q"])');
+assert.equal(adoptOrphans('root = Screen("A", "b", [x])\nx = Text("t")\nmore = FollowUps(["q"])\nq = Query("t", {}, {})'), 'root = Screen("A", "b", [x, more])\nx = Text("t")\nmore = FollowUps(["q"])\nq = Query("t", {}, {})');
+assert.equal(fixPlanTitle('root = Screen("Quick Upper", plan.timeLabel, [a])\nplan = Query("get_today_plan", {minutes: 30}, {})\na = SetLogger(x)'), 'root = Screen(plan.day, plan.timeLabel, [a])\nplan = Query("get_today_plan", {minutes: 30}, {})\na = SetLogger(x)');
+assert.equal(fixPlanTitle('root = Screen("Knee", "", [a])\nplan = Query("get_today_plan", {}, {})'), 'root = Screen("Knee", "", [a])\nplan = Query("get_today_plan", {}, {})');
+assert.equal(hoistQueries('g = FormGuide(Query("form_guide", {exercise: "a(b)"}, {steps: []}))'), 'g = FormGuide(q1)\nq1 = Query("form_guide", {exercise: "a(b)"}, {steps: []})');
+assert.deepEqual(splitStatements('a = X([\n  b,\n])\nb = Y()'), ['a = X([\n  b,\n])', 'b = Y()']);
+assert.deepEqual(changedStatements('root = S([a])\na = Q("x", {})', ['root = S([a, b])', 'a = Q("x",  {})', 'b = T()']), ['root = S([a, b])', 'b = T()']);
+console.log("program-text: ok");

@@ -50,3 +50,144 @@ export function screenTitle(program: string): string | null {
   const m = program.match(/^\s*root\s*=\s*Screen\(\s*"([^"]{1,60})"/m);
   return m ? m[1] : null;
 }
+
+/**
+ * The prefix of a streaming program that ends on a finished statement: cut at the last newline
+ * outside any string or bracket. Rendering only finished statements lets their Queries run
+ * while the rest is still streaming.
+ */
+export function completeStatements(text: string): string {
+  let depth = 0;
+  let inStr = false;
+  let cut = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inStr) {
+      if (c === "\\") i++;
+      else if (c === '"') inStr = false;
+    } else if (c === '"') inStr = true;
+    else if (c === "(" || c === "[" || c === "{") depth++;
+    else if (c === ")" || c === "]" || c === "}") depth = Math.max(0, depth - 1);
+    else if (c === "\n" && depth === 0) cut = i;
+  }
+  return text.slice(0, cut);
+}
+
+/** Split a program into statements (a statement may span several lines inside brackets). */
+export function splitStatements(program: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let inStr = false;
+  let from = 0;
+  for (let i = 0; i <= program.length; i++) {
+    const c = program[i];
+    if (inStr) {
+      if (c === "\\") i++;
+      else if (c === '"') inStr = false;
+    } else if (c === '"') inStr = true;
+    else if (c === "(" || c === "[" || c === "{") depth++;
+    else if (c === ")" || c === "]" || c === "}") depth = Math.max(0, depth - 1);
+    else if ((c === "\n" && depth === 0) || i === program.length) {
+      out.push(program.slice(from, i));
+      from = i + 1;
+    }
+  }
+  return out.map((x) => x.trim()).filter(Boolean);
+}
+
+/** Statements of `patch` that differ from the same-named statement in `current`. */
+export function changedStatements(current: string, patch: string[]): string[] {
+  const norm = (x: string) => x.replace(/\s+/g, "");
+  const before = new Map(splitStatements(current).map((st) => [statementNames(st)[0], norm(st)]));
+  return patch.filter((st) => before.get(statementNames(st)[0]) !== norm(st));
+}
+
+/** Statement names in a program, in order (for logging what an edit patch touched). */
+export function statementNames(program: string): string[] {
+  return [...program.matchAll(/^\s*(\$?[A-Za-z_][\w]*)\s*=/gm)].map((m) => m[1]);
+}
+
+const EDIT_START =
+  /^(make|change|swap|replace|switch|remove|drop|delete|hide|add|include|put|move|sort|only|just|use|shorten|keep|instead|without|also|and|but|less|more|fewer|bigger|smaller|shorter|longer|undo|rename|show (me )?(only|just|more|less|fewer|\d+))\b/;
+const EDIT_ANYWHERE = /\b(this screen|this one|instead|shorter|longer|on here|to this)\b/;
+const QUESTION_START = /^(what|how|when|why|which|who|where|compare|plan|my|i|i'm|im|is|am|are|do|did|does|should|show me my|give me|tell me)\b/;
+
+/**
+ * New screen or edit of the open one, decided by the wording. "make it shorter" and
+ * "swap squats" edit; questions ("what did I do last time?") open a new screen.
+ * ponytail: keyword heuristic, a tiny classifier call if real users phrase edits differently.
+ */
+export function intentOf(question: string, hasScreen: boolean): "new" | "edit" {
+  if (!hasScreen) return "new";
+  const q = question.toLowerCase().trim();
+  if (EDIT_ANYWHERE.test(q)) return "edit";
+  if (QUESTION_START.test(q)) return "new";
+  return EDIT_START.test(q) ? "edit" : "new";
+}
+
+/**
+ * Keep blocks the model wrote but forgot to place: a bare `FollowUps([...])` line gets a name,
+ * and any named component statement that nothing references is added to root's children.
+ */
+export function adoptOrphans(program: string): string {
+  let n = 0;
+  const out = program.split("\n").map((line) => (/^[A-Z][A-Za-z]*\(/.test(line) ? `extra${++n} = ${line}` : line));
+  const text = out.join("\n");
+  const unplaced = [...text.matchAll(/^([a-zA-Z_]\w*)\s*=\s*([A-Z][A-Za-z]*)\(/gm)]
+    .filter(([, name, comp]) => name !== "root" && !["Query", "Mutation", "Action", "Screen"].includes(comp))
+    .map(([, name]) => name)
+    .filter((name) => !new RegExp(`^(?!${name}\\s*=).*\\b${name}\\b`, "m").test(text));
+  if (!unplaced.length) return text;
+  const i = out.findIndex((l) => /^root\s*=/.test(l));
+  if (i < 0 || !/\]\s*\)\s*$/.test(out[i])) return text;
+  out[i] = out[i].replace(/\]\s*\)\s*$/, `${/\[\s*$/.test(out[i].replace(/\]\s*\)\s*$/, "")) ? "" : ", "}${unplaced.join(", ")}])`);
+  return out.join("\n");
+}
+
+/** A workout screen's title is data (the program day): replace a literal the model typed. */
+export function fixPlanTitle(program: string): string {
+  const plan = program.match(/^(\w+)\s*=\s*Query\("get_today_plan"/m)?.[1];
+  if (!plan || !program.includes("SetLogger(")) return program;
+  return program.replace(/^(root\s*=\s*Screen\()\s*"[^"]*"/m, `$1${plan}.day`);
+}
+
+/**
+ * Move a Query written inline (e.g. FormGuide(Query(...))) into its own statement: the runtime
+ * only runs Queries that are statements.
+ */
+export function hoistQueries(program: string): string {
+  const lines = program.split("\n");
+  const added: string[] = [];
+  const out = lines.map((line) => {
+    if (/^\s*[\w$]+\s*=\s*Query\(/.test(line)) return line;
+    let result = line;
+    for (;;) {
+      const start = result.search(/\bQuery\(/);
+      if (start < 0) break;
+      let depth = 0;
+      let inStr = false;
+      let end = -1;
+      for (let i = start + 5; i < result.length; i++) {
+        const c = result[i];
+        if (inStr) {
+          if (c === "\\") i++;
+          else if (c === '"') inStr = false;
+        } else if (c === '"') inStr = true;
+        else if (c === "(") depth++;
+        else if (c === ")" && --depth === 0) {
+          end = i;
+          break;
+        }
+      }
+      if (end < 0) break;
+      const name = `q${added.length + 1}`;
+      added.push(`${name} = ${result.slice(start, end + 1)}`);
+      result = result.slice(0, start) + name + result.slice(end + 1);
+    }
+    return result;
+  });
+  return added.length ? [...out, ...added].join("\n") : program;
+}
+
+/** Small structural repairs applied to every model reply before rendering. */
+export const repairProgram = (program: string) => adoptOrphans(fixPlanTitle(hoistQueries(program)));

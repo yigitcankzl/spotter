@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import { changedStatements, completeStatements, extractProgram, splitStatements, statementNames } from "@/lib/program-text";
 import { buildSystemPrompt } from "@/lib/prompt";
 
 export const runtime = "nodejs";
@@ -60,16 +61,43 @@ export async function POST(req: Request) {
     return Response.json({ error: "The model is unavailable right now. Try again in a moment." }, { status: 502 });
   }
   calls++;
-  console.log(`[spotter] model call #${calls} (${current ? "edit" : "new"}): ${question.slice(0, 80)}`);
+  const n = calls;
+  const mode = current ? "edit" : "new";
+  console.log(`[spotter] model call #${n} (${mode}): ${question.slice(0, 80)}`);
 
   const encoder = new TextEncoder();
   const out = new ReadableStream<Uint8Array>({
     async start(controller) {
+      let reply = "";
+      // Edits: pass on finished statements only, and only those that differ from the current
+      // screen, so the browser receives a real patch even when the model repeats lines.
+      let seen = 0;
+      const sent: string[] = [];
+      const forward = (final: boolean) => {
+        const program = extractProgram(reply);
+        const stmts = splitStatements(final ? program : completeStatements(program));
+        const fresh = stmts.slice(seen);
+        seen = stmts.length;
+        for (const st of changedStatements(current, fresh)) {
+          sent.push(st);
+          controller.enqueue(encoder.encode(st + "\n"));
+        }
+      };
       try {
         for await (const chunk of stream) {
           const text = chunk.choices?.[0]?.delta?.content;
-          if (text) controller.enqueue(encoder.encode(text));
+          if (!text) continue;
+          reply += text;
+          if (current) forward(false);
+          else controller.enqueue(encoder.encode(text));
         }
+        if (current) forward(true);
+        const names = statementNames(extractProgram(reply));
+        console.log(
+          current
+            ? `[spotter] reply #${n} (edit): model wrote ${names.length} statements, sent ${sent.length} changed (current screen has ${statementNames(current).length}): ${sent.map((x) => statementNames(x)[0]).join(", ")}`
+            : `[spotter] reply #${n} (new): ${names.length} statements: ${names.join(", ")}`,
+        );
       } catch {
         controller.enqueue(encoder.encode("\n"));
       } finally {

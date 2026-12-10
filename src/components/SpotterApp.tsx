@@ -3,12 +3,9 @@
 import { mergeStatements, Renderer, type OpenUIError } from "@openuidev/react-lang";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { library } from "@/lib/library";
-import { dedupeQueries, extractProgram, screenTitle } from "@/lib/program-text";
-import { loadDB, resetDemo, subscribe } from "@/lib/store";
+import { completeStatements, repairProgram, dedupeQueries, extractProgram, intentOf, screenTitle } from "@/lib/program-text";
+import { loadDB, resetDemo, startFresh, subscribe } from "@/lib/store";
 import { homeSummary, toolProvider } from "@/lib/tools";
-import { LIFT_EXAMPLE, TODAY_EXAMPLE, WEEK_EXAMPLE } from "@/lib/examples";
-
-const LAB: Record<string, string> = { today: TODAY_EXAMPLE, lift: LIFT_EXAMPLE, week: WEEK_EXAMPLE };
 import { ArrowUpIcon, CloseIcon, DumbbellIcon, PinIcon, RefreshIcon } from "./icons";
 
 interface Pin {
@@ -36,14 +33,16 @@ type View =
     };
 
 const SUGGESTIONS = [
-  "What should I do today?",
   "How's my bench going?",
   "How much did I train this week?",
+  "What did I do last time?",
   "What are my PRs?",
+  "How do I squat?",
   "My knee hurts, what can I do on leg day?",
 ];
 
 const PINS_KEY = "spotter.pins.v1";
+const WELCOME_KEY = "spotter.welcome.v1";
 
 function loadPins(): Pin[] {
   try {
@@ -85,12 +84,10 @@ export default function SpotterApp() {
     loadDB();
     setPins(loadPins());
     setMounted(true);
-    // Development only: render a prompt example program without calling the model.
+    // Development only: render a program from the URL without calling the model.
     if (process.env.NODE_ENV !== "production") {
-      const params = new URLSearchParams(window.location.search);
-      const lab = params.get("lab");
-      const program = lab ? (LAB[lab] ?? (lab === "raw" ? params.get("program") ?? undefined : undefined)) : undefined;
-      if (program) setView({ kind: "screen", question: `[lab] ${lab}`, program, streamText: "", base: null, streaming: false, pinId: null, error: null });
+      const program = new URLSearchParams(window.location.search).get("program");
+      if (program) setView({ kind: "screen", question: "[dev] program", program, streamText: "", base: null, streaming: false, pinId: null, error: null });
     }
   }, []);
 
@@ -109,14 +106,18 @@ export default function SpotterApp() {
       const base = mode === "edit" && view.kind === "screen" && view.program ? view.program : null;
       setErrors([]);
       setInput("");
+      if (!base) setRenderKey((k) => k + 1);
       setView({ kind: "screen", question: q, program: base ?? "", streamText: "", base, streaming: true, pinId: null, error: null });
-      mainRef.current?.scrollTo({ top: 0 });
+      if (!base) mainRef.current?.scrollTo({ top: 0 });
 
       let raw = "";
       let frame = 0;
+      // Render only finished statements, so each Query runs as soon as its line is complete.
+      // An edit shows the current screen with the finished part of the patch merged in.
       const flush = () => {
         frame = 0;
-        const text = extractProgram(raw);
+        const done = repairProgram(completeStatements(extractProgram(raw)));
+        const text = base ? (done ? mergeStatements(base, done) : base) : done;
         setView((v) => (v.kind === "screen" && v.streaming ? { ...v, streamText: text } : v));
       };
       try {
@@ -139,7 +140,7 @@ export default function SpotterApp() {
           if (!frame) frame = requestAnimationFrame(flush);
         }
         if (frame) cancelAnimationFrame(frame);
-        const latest = dedupeQueries(extractProgram(raw));
+        const latest = dedupeQueries(repairProgram(extractProgram(raw)));
         const merged = base ? dedupeQueries(mergeStatements(base, latest)) : latest;
         if (!/^\s*root\s*=/m.test(merged)) throw new Error("The model didn't return a screen. Try asking again.");
         setView((v) =>
@@ -188,16 +189,26 @@ export default function SpotterApp() {
     setView({ kind: "home" });
   };
 
-  const onReset = () => {
-    if (!confirm("Reset the demo log? Sets you logged will be replaced with the demo history.")) return;
-    resetDemo();
+  const onData = (action: "demo" | "fresh") => {
+    const msg =
+      action === "demo"
+        ? "Reset to the demo log? Sets you logged will be replaced with the demo history."
+        : "Start fresh? This empties the log in this browser.";
+    if (!confirm(msg)) return;
+    if (action === "demo") resetDemo();
+    else startFresh();
+    // After "Start fresh" the home screen explains the empty log once.
+    if (action === "fresh") localStorage.removeItem(WELCOME_KEY);
+    else localStorage.setItem(WELCOME_KEY, "1");
+    setView({ kind: "home" });
     setRenderKey((k) => k + 1);
   };
 
-  // What the Renderer shows: while an edit streams, keep the old screen; otherwise the stream.
+  // What the Renderer shows: the finished statements so far while streaming, then the program.
   const shown =
-    view.kind === "screen" ? (view.streaming ? (view.base ?? view.streamText) : view.program) : "";
+    view.kind === "screen" ? (view.streaming ? view.streamText || view.base || "" : view.program) : "";
   const isEditing = view.kind === "screen" && view.streaming && view.base !== null;
+  const hasScreen = view.kind === "screen" && !!view.program && !view.streaming;
 
   const realErrors = errors.filter((e) => e.severity !== "warning");
   const onError = useCallback((errs: OpenUIError[]) => setErrors(errs), []);
@@ -220,7 +231,7 @@ export default function SpotterApp() {
         <div className="rail__label">Pinned screens</div>
         <PinList pins={pins} activeId={view.kind === "screen" ? view.pinId : null} onOpen={openPin} onRemove={(id) => savePins(pins.filter((p) => p.id !== id))} />
         <div className="rail__spacer" />
-        <DemoBadge onReset={onReset} />
+        {mounted ? <DataControl key={dbVersion} onData={onData} /> : null}
         <Attribution />
       </aside>
 
@@ -232,14 +243,7 @@ export default function SpotterApp() {
             </span>
             <span className="brand__name">Spotter</span>
           </button>
-          <div className="topbar__right">
-            <span className="demo-pill" title="This log is generated demo data stored in your browser">
-              Demo data
-            </span>
-            <button className="icon-btn" onClick={onReset} aria-label="Reset demo data" title="Reset demo data">
-              <RefreshIcon size={16} />
-            </button>
-          </div>
+          <div className="topbar__right">{mounted ? <DataControl key={dbVersion} onData={onData} compact /> : null}</div>
         </header>
         {pins.length ? (
           <div className="pinrow">
@@ -249,7 +253,7 @@ export default function SpotterApp() {
 
         <main className="view">
           {view.kind === "home" ? (
-            mounted ? <Home key={dbVersion} onAsk={(q) => ask(q)} /> : null
+            mounted ? <Home key={dbVersion} onAsk={(q) => ask(q)} onData={onData} /> : null
           ) : (
             <div className="screen-wrap">
               <div className="screen-bar">
@@ -272,7 +276,7 @@ export default function SpotterApp() {
               {view.streaming ? (
                 <div className="stream-status" role="status">
                   <span className="stream-status__bar" />
-                  {isEditing ? "Updating this screen…" : shown ? "Building your screen…" : "Thinking about the right screen…"}
+                  {isEditing ? "Editing this screen…" : shown ? "Building your screen…" : "Thinking about the right screen…"}
                 </div>
               ) : null}
               {view.error ? (
@@ -297,7 +301,7 @@ export default function SpotterApp() {
                     key={`${renderKey}`}
                     library={library}
                     response={shown}
-                    isStreaming={view.streaming && !isEditing}
+                    isStreaming={false}
                     toolProvider={toolProvider}
                     onError={onError}
                     onAction={onAction}
@@ -322,7 +326,8 @@ export default function SpotterApp() {
         <Composer
           value={input}
           onChange={setInput}
-          onSubmit={() => ask(input, view.kind === "screen" && view.program && !view.streaming ? "edit" : "new")}
+          onSubmit={() => ask(input, intentOf(input, hasScreen))}
+          mode={hasScreen && input.trim() ? intentOf(input, true) : null}
           busy={view.kind === "screen" && view.streaming}
           onScreen={view.kind === "screen" && !!view.program}
           suggestions={[]}
@@ -380,17 +385,29 @@ function PinList({
   );
 }
 
-function DemoBadge({ onReset }: { onReset: () => void }) {
+/** The one demo-data control: rail footer on desktop, top bar on phones. */
+function DataControl({ onData, compact }: { onData: (a: "demo" | "fresh") => void; compact?: boolean }) {
+  const demo = loadDB().demo;
   return (
-    <div className="demo-box">
-      <div className="demo-box__title">
-        <span className="demo-pill">Demo data</span>
+    <details className={`data ${compact ? "data--compact" : ""}`}>
+      <summary>
+        <span className={`demo-pill ${demo ? "" : "demo-pill--own"}`}>{demo ? "Demo data" : "Your log"}</span>
+        {compact ? null : <span className="data__hint">{demo ? "Sample lifter, in this browser" : "Stored in this browser"}</span>}
+      </summary>
+      <div className="data__menu">
+        <p>
+          {demo
+            ? "8 weeks of generated history for a sample lifter, stored only in this browser. Sets you log are saved here too."
+            : "Your sets are stored only in this browser."}
+        </p>
+        <button className="btn btn--ghost btn--sm" onClick={() => onData("fresh")}>
+          Start fresh (empty log)
+        </button>
+        <button className="btn btn--ghost btn--sm" onClick={() => onData("demo")}>
+          <RefreshIcon size={14} /> {demo ? "Reset demo data" : "Load demo data"}
+        </button>
       </div>
-      <p>8 weeks of generated history for a demo lifter, stored only in this browser. Sets you log are saved here too.</p>
-      <button className="btn btn--ghost btn--sm" onClick={onReset}>
-        <RefreshIcon size={14} /> Reset demo data
-      </button>
-    </div>
+    </details>
   );
 }
 
@@ -410,16 +427,43 @@ function Attribution() {
   );
 }
 
-function Home({ onAsk }: { onAsk: (q: string) => void }) {
+function Home({ onAsk, onData }: { onAsk: (q: string) => void; onData: (a: "demo" | "fresh") => void }) {
   const { plan, week } = useMemo(() => homeSummary(), []);
+  const db = loadDB();
+  const [welcome, setWelcome] = useState(() => !localStorage.getItem(WELCOME_KEY));
+  const dismiss = () => {
+    localStorage.setItem(WELCOME_KEY, "1");
+    setWelcome(false);
+  };
   const hour = new Date().getHours();
   const greet = hour < 5 ? "Up late" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const name = db.demo ? db.lifter.name : "";
   return (
     <div className="home">
       <div className="home__greet">
         <span>{plan.dateLabel}</span>
-        <h1>{greet}, Alex</h1>
+        <h1>{name ? `${greet}, ${name}` : greet}</h1>
       </div>
+      {welcome ? (
+        <div className="welcome" role="note">
+          <div className="welcome__title">{db.demo ? "You’re looking at demo data" : "Your log is empty"}</div>
+          <p>
+            {db.demo
+              ? "Spotter comes with 8 weeks of generated history for a sample lifter so every screen has something to show. It lives only in this browser. Ask Spotter anything, or start with an empty log."
+              : "Log your first workout from today’s plan. Your sets stay in this browser."}
+          </p>
+          <div className="welcome__btns">
+            <button className="btn btn--primary btn--sm" onClick={dismiss}>
+              {db.demo ? "Explore the demo" : "Got it"}
+            </button>
+            {db.demo ? (
+              <button className="btn btn--ghost btn--sm" onClick={() => onData("fresh")}>
+                Start fresh
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
       <button className="today-card" onClick={() => onAsk("What should I do today?")}>
         <div className="today-card__kicker">{plan.scheduledToday ? "Today" : "Next up"}</div>
         <div className="today-card__title">{plan.day}</div>
@@ -428,7 +472,8 @@ function Home({ onAsk }: { onAsk: (q: string) => void }) {
         </div>
         <div className="today-card__lifts">{plan.exercises.slice(0, 3).map((e) => e.name).join(" · ")}…</div>
         <span className="today-card__cta">
-          {plan.doneSets > 0 ? "Continue workout" : "Start workout"} <ArrowUpIcon size={16} style={{ transform: "rotate(90deg)" }} />
+          {plan.status === "done" ? "See today’s workout" : plan.doneSets > 0 ? "Continue workout" : "Start workout"}{" "}
+          <ArrowUpIcon size={16} style={{ transform: "rotate(90deg)" }} />
         </span>
       </button>
       <div className="home__week">
@@ -445,13 +490,15 @@ function Home({ onAsk }: { onAsk: (q: string) => void }) {
           <span>kg lifted</span>
         </div>
       </div>
-      <div className="home__label">Ask Spotter</div>
-      <div className="home__chips">
-        {SUGGESTIONS.slice(1).map((q) => (
-          <button key={q} className="chip chip--lg" onClick={() => onAsk(q)}>
-            {q}
-          </button>
-        ))}
+      <div className="home__ask">
+        <div className="home__label">Ask Spotter</div>
+        <div className="home__chips">
+          {SUGGESTIONS.map((q) => (
+            <button key={q} className="chip chip--lg" onClick={() => onAsk(q)}>
+              {q}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -476,7 +523,9 @@ function Composer({
   onScreen,
   suggestions,
   onSuggestion,
+  mode,
 }: {
+  mode: "new" | "edit" | null;
   value: string;
   onChange: (v: string) => void;
   onSubmit: () => void;
@@ -510,6 +559,11 @@ function Composer({
           aria-label="Ask Spotter"
           maxLength={400}
         />
+        {mode ? (
+          <span className={`composer__mode composer__mode--${mode}`} title={mode === "edit" ? "Changes the screen you are on" : "Opens a new screen"}>
+            {mode === "edit" ? "Edit screen" : "New screen"}
+          </span>
+        ) : null}
         <button type="submit" disabled={busy || !value.trim()} aria-label="Send">
           <ArrowUpIcon size={18} />
         </button>
