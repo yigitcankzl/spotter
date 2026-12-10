@@ -4,6 +4,8 @@ export interface CatalogExercise {
   id: string;
   name: string;
   pattern: string | null;
+  /** Movement sketch: a pattern from lib/movements.ts, optionally "pattern:variant". */
+  sketch: string;
   primary: string[];
   secondary: string[];
   equipment: string[];

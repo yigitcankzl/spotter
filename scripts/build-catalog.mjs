@@ -6,7 +6,7 @@
 // muscle groups or equipment where wger's tags are wrong for how the lift is
 // usually trained. Every entry keeps its wger id and author for attribution.
 
-import { writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const API = "https://wger.de/api/v2/exerciseinfo/?limit=100&offset=";
 const ENGLISH = 2;
@@ -162,6 +162,11 @@ const PICKS = [
   ["Farmer's Carry", "Dumbbell farmer's carry", { p: ["Traps"], s: ["Abs"], pattern: "carry" }],
 ];
 
+// Movement sketches (src/lib/movements.ts) are mapped by hand in data/exercises.json; keep them across
+// rebuilds. New lifts start as "generic" until mapped (scripts/check-text.ts checks every entry).
+const OUT = new URL("../data/exercises.json", import.meta.url);
+const SKETCH = new Map(existsSync(OUT) ? JSON.parse(readFileSync(OUT, "utf8")).exercises.map((e) => [e.id, e.sketch]) : []);
+
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 
 function plain(html) {
@@ -215,6 +220,7 @@ for (const [name, wgerName, o = {}] of PICKS) {
     id: slug(name),
     name,
     pattern: o.pattern ?? null,
+    sketch: SKETCH.get(slug(name)) ?? "generic",
     primary,
     secondary,
     equipment: equipment.length ? equipment : ["Bodyweight"],
@@ -227,7 +233,7 @@ for (const [name, wgerName, o = {}] of PICKS) {
 if (missing.length) console.warn("Not found in wger:", missing.join(", "));
 mkdirSync(new URL("../data/", import.meta.url), { recursive: true });
 writeFileSync(
-  new URL("../data/exercises.json", import.meta.url),
+  OUT,
   JSON.stringify(
     {
       source: "wger exercise database, https://wger.de/api/v2/exerciseinfo/",

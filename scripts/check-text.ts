@@ -1,5 +1,7 @@
 // Self-check for the program-text helpers: `node scripts/check-text.ts`
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { PATTERNS, parseSketch, sketchProblems, sketchSvg } from "../src/lib/movements.ts";
 import { adoptOrphans, listSectionChild, refreshPlanAfterSwap, useToolTitle, changedStatements, fixPlanTitle, hoistQueries, splitStatements, completeStatements, intentOf, statementNames } from "../src/lib/program-text.ts";
 
 const edits = ["make it shorter", "swap squats", "show 8 weeks instead", "add deadlift", "can you make this shorter", "remove the chart"];
@@ -38,4 +40,13 @@ assert.equal(listSectionChild('body = Section("Replace deadlift with", SwapList(
 assert.equal(listSectionChild('a = Section("Lifts", list)'), 'a = Section("Lifts", [list])');
 assert.equal(listSectionChild('a = Section("Lifts", [list, more])'), 'a = Section("Lifts", [list, more])');
 
-console.log("program-text: ok");
+// Every catalog exercise has a movement sketch, and every sketch builds with reachable limbs.
+const catalog = JSON.parse(readFileSync(new URL("../data/exercises.json", import.meta.url), "utf8")).exercises as { id: string; sketch?: string }[];
+for (const e of catalog) {
+  assert.ok(e.sketch, `${e.id} has no sketch`);
+  assert.ok((PATTERNS as readonly string[]).includes(e.sketch.split(":")[0]), `${e.id}: unknown sketch ${e.sketch}`);
+  assert.match(sketchSvg(e.sketch, "bar"), /<animate |sk__arrow--hold/, `${e.id}: sketch neither moves nor shows a hold`);
+}
+assert.equal(parseSketch("nonsense").pattern, "generic");
+assert.deepEqual(sketchProblems(), []);
+console.log("program-text and sketches: ok");

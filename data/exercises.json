@@ -9,6 +9,7 @@
    "id": "bench-press",
    "name": "Bench Press",
    "pattern": "horizontal push",
+   "sketch": "bench",
    "primary": [
     "Chest"
    ],
@@ -32,6 +33,7 @@
    "id": "incline-bench-press",
    "name": "Incline Bench Press",
    "pattern": "horizontal push",
+   "sketch": "bench",
    "primary": [
     "Chest"
    ],
@@ -55,6 +57,7 @@
    "id": "dumbbell-bench-press",
    "name": "Dumbbell Bench Press",
    "pattern": "horizontal push",
+   "sketch": "bench",
    "primary": [
     "Chest"
    ],
@@ -78,6 +81,7 @@
    "id": "incline-dumbbell-press",
    "name": "Incline Dumbbell Press",
    "pattern": "horizontal push",
+   "sketch": "bench",
    "primary": [
     "Chest"
    ],
@@ -101,6 +105,7 @@
    "id": "decline-bench-press",
    "name": "Decline Bench Press",
    "pattern": "horizontal push",
+   "sketch": "bench",
    "primary": [
     "Chest"
    ],
@@ -123,6 +128,7 @@
    "id": "close-grip-bench-press",
    "name": "Close-Grip Bench Press",
    "pattern": "horizontal push",
+   "sketch": "bench",
    "primary": [
     "Triceps",
     "Chest"
@@ -146,6 +152,7 @@
    "id": "dumbbell-floor-press",
    "name": "Dumbbell Floor Press",
    "pattern": "horizontal push",
+   "sketch": "bench",
    "primary": [
     "Chest"
    ],
@@ -167,6 +174,7 @@
    "id": "larsen-press",
    "name": "Larsen Press",
    "pattern": "horizontal push",
+   "sketch": "bench",
    "primary": [
     "Chest"
    ],
@@ -188,6 +196,7 @@
    "id": "machine-chest-press",
    "name": "Machine Chest Press",
    "pattern": "horizontal push",
+   "sketch": "bench",
    "primary": [
     "Chest"
    ],
@@ -209,6 +218,7 @@
    "id": "smith-incline-press",
    "name": "Smith Incline Press",
    "pattern": "horizontal push",
+   "sketch": "bench",
    "primary": [
     "Chest"
    ],
@@ -230,6 +240,7 @@
    "id": "dumbbell-fly",
    "name": "Dumbbell Fly",
    "pattern": "chest fly",
+   "sketch": "bench",
    "primary": [
     "Chest"
    ],
@@ -249,6 +260,7 @@
    "id": "incline-dumbbell-fly",
    "name": "Incline Dumbbell Fly",
    "pattern": "chest fly",
+   "sketch": "bench",
    "primary": [
     "Chest"
    ],
@@ -269,6 +281,7 @@
    "id": "cable-fly",
    "name": "Cable Fly",
    "pattern": "chest fly",
+   "sketch": "bench",
    "primary": [
     "Chest"
    ],
@@ -288,6 +301,7 @@
    "id": "low-to-high-cable-fly",
    "name": "Low-to-High Cable Fly",
    "pattern": "chest fly",
+   "sketch": "bench",
    "primary": [
     "Chest"
    ],
@@ -307,6 +321,7 @@
    "id": "pec-deck",
    "name": "Pec Deck",
    "pattern": "chest fly",
+   "sketch": "bench",
    "primary": [
     "Chest"
    ],
@@ -328,6 +343,7 @@
    "id": "push-up",
    "name": "Push-Up",
    "pattern": "horizontal push",
+   "sketch": "bench",
    "primary": [
     "Chest"
    ],
@@ -350,6 +366,7 @@
    "id": "weighted-push-up",
    "name": "Weighted Push-Up",
    "pattern": "horizontal push",
+   "sketch": "bench",
    "primary": [
     "Chest"
    ],
@@ -371,6 +388,7 @@
    "id": "dips",
    "name": "Dips",
    "pattern": "vertical push",
+   "sketch": "triceps",
    "primary": [
     "Chest",
     "Triceps"
@@ -393,6 +411,7 @@
    "id": "deadlift",
    "name": "Deadlift",
    "pattern": "hinge",
+   "sketch": "hinge",
    "primary": [
     "Hamstrings",
     "Glutes"
@@ -417,6 +436,7 @@
    "id": "rack-pull",
    "name": "Rack Pull",
    "pattern": "hinge",
+   "sketch": "hinge",
    "primary": [
     "Glutes",
     "Traps"
@@ -440,6 +460,7 @@
    "id": "sumo-deadlift",
    "name": "Sumo Deadlift",
    "pattern": "hinge",
+   "sketch": "hinge",
    "primary": [
     "Glutes",
     "Quads"
@@ -462,6 +483,7 @@
    "id": "barbell-row",
    "name": "Barbell Row",
    "pattern": "horizontal pull",
+   "sketch": "row",
    "primary": [
     "Lats"
    ],
@@ -484,6 +506,7 @@
    "id": "underhand-barbell-row",
    "name": "Underhand Barbell Row",
    "pattern": "horizontal pull",
+   "sketch": "row",
    "primary": [
     "Lats"
    ],
@@ -505,6 +528,7 @@
    "id": "pendlay-row",
    "name": "Pendlay Row",
    "pattern": "horizontal pull",
+   "sketch": "row",
    "primary": [
     "Lats"
    ],
@@ -526,6 +550,7 @@
    "id": "one-arm-dumbbell-row",
    "name": "One-Arm Dumbbell Row",
    "pattern": "horizontal pull",
+   "sketch": "row",
    "primary": [
     "Lats"
    ],
@@ -548,6 +573,7 @@
    "id": "chest-supported-dumbbell-row",
    "name": "Chest-Supported Dumbbell Row",
    "pattern": "horizontal pull",
+   "sketch": "row",
    "primary": [
     "Lats"
    ],
@@ -571,6 +597,7 @@
    "id": "meadows-row",
    "name": "Meadows Row",
    "pattern": "horizontal pull",
+   "sketch": "row",
    "primary": [
     "Lats"
    ],
@@ -592,6 +619,7 @@
    "id": "kroc-row",
    "name": "Kroc Row",
    "pattern": "horizontal pull",
+   "sketch": "row",
    "primary": [
     "Lats"
    ],
@@ -613,6 +641,7 @@
    "id": "t-bar-row",
    "name": "T-Bar Row",
    "pattern": "horizontal pull",
+   "sketch": "row",
    "primary": [
     "Lats"
    ],
@@ -634,6 +663,7 @@
    "id": "seated-cable-row",
    "name": "Seated Cable Row",
    "pattern": "horizontal pull",
+   "sketch": "row:seated",
    "primary": [
     "Lats"
    ],
@@ -656,6 +686,7 @@
    "id": "machine-row",
    "name": "Machine Row",
    "pattern": "horizontal pull",
+   "sketch": "row:seated",
    "primary": [
     "Lats"
    ],
@@ -677,6 +708,7 @@
    "id": "inverted-row",
    "name": "Inverted Row",
    "pattern": "horizontal pull",
+   "sketch": "row",
    "primary": [
     "Lats"
    ],
@@ -698,6 +730,7 @@
    "id": "lat-pulldown",
    "name": "Lat Pulldown",
    "pattern": "vertical pull",
+   "sketch": "pull-up:pulldown",
    "primary": [
     "Lats"
    ],
@@ -719,6 +752,7 @@
    "id": "close-grip-lat-pulldown",
    "name": "Close-Grip Lat Pulldown",
    "pattern": "vertical pull",
+   "sketch": "pull-up:pulldown",
    "primary": [
     "Lats"
    ],
@@ -740,6 +774,7 @@
    "id": "neutral-grip-lat-pulldown",
    "name": "Neutral-Grip Lat Pulldown",
    "pattern": "vertical pull",
+   "sketch": "pull-up:pulldown",
    "primary": [
     "Lats"
    ],
@@ -761,6 +796,7 @@
    "id": "single-arm-lat-pulldown",
    "name": "Single-Arm Lat Pulldown",
    "pattern": "vertical pull",
+   "sketch": "pull-up:pulldown",
    "primary": [
     "Lats"
    ],
@@ -782,6 +818,7 @@
    "id": "pull-up",
    "name": "Pull-Up",
    "pattern": "vertical pull",
+   "sketch": "pull-up",
    "primary": [
     "Lats"
    ],
@@ -803,6 +840,7 @@
    "id": "chin-up",
    "name": "Chin-Up",
    "pattern": "vertical pull",
+   "sketch": "pull-up",
    "primary": [
     "Lats",
     "Biceps"
@@ -825,6 +863,7 @@
    "id": "assisted-pull-up",
    "name": "Assisted Pull-Up",
    "pattern": "vertical pull",
+   "sketch": "pull-up",
    "primary": [
     "Lats"
    ],
@@ -846,6 +885,7 @@
    "id": "straight-arm-pulldown",
    "name": "Straight-Arm Pulldown",
    "pattern": "vertical pull",
+   "sketch": "pull-up:pulldown",
    "primary": [
     "Lats"
    ],
@@ -865,6 +905,7 @@
    "id": "dumbbell-pullover",
    "name": "Dumbbell Pullover",
    "pattern": "vertical pull",
+   "sketch": "bench",
    "primary": [
     "Lats",
     "Chest"
@@ -885,6 +926,7 @@
    "id": "back-extension",
    "name": "Back Extension",
    "pattern": "hinge",
+   "sketch": "hinge",
    "primary": [
     "Glutes",
     "Hamstrings"
@@ -905,6 +947,7 @@
    "id": "barbell-shrug",
    "name": "Barbell Shrug",
    "pattern": "shrug",
+   "sketch": "generic",
    "primary": [
     "Traps"
    ],
@@ -924,6 +967,7 @@
    "id": "dumbbell-shrug",
    "name": "Dumbbell Shrug",
    "pattern": "shrug",
+   "sketch": "generic",
    "primary": [
     "Traps"
    ],
@@ -943,6 +987,7 @@
    "id": "overhead-press",
    "name": "Overhead Press",
    "pattern": "vertical push",
+   "sketch": "overhead-press",
    "primary": [
     "Shoulders"
    ],
@@ -964,6 +1009,7 @@
    "id": "dumbbell-shoulder-press",
    "name": "Dumbbell Shoulder Press",
    "pattern": "vertical push",
+   "sketch": "overhead-press",
    "primary": [
     "Shoulders"
    ],
@@ -985,6 +1031,7 @@
    "id": "seated-barbell-press",
    "name": "Seated Barbell Press",
    "pattern": "vertical push",
+   "sketch": "overhead-press",
    "primary": [
     "Shoulders"
    ],
@@ -1006,6 +1053,7 @@
    "id": "machine-shoulder-press",
    "name": "Machine Shoulder Press",
    "pattern": "vertical push",
+   "sketch": "overhead-press",
    "primary": [
     "Shoulders"
    ],
@@ -1027,6 +1075,7 @@
    "id": "arnold-press",
    "name": "Arnold Press",
    "pattern": "vertical push",
+   "sketch": "overhead-press",
    "primary": [
     "Shoulders"
    ],
@@ -1048,6 +1097,7 @@
    "id": "push-press",
    "name": "Push Press",
    "pattern": "vertical push",
+   "sketch": "overhead-press",
    "primary": [
     "Shoulders"
    ],
@@ -1070,6 +1120,7 @@
    "id": "landmine-press",
    "name": "Landmine Press",
    "pattern": "vertical push",
+   "sketch": "overhead-press",
    "primary": [
     "Shoulders"
    ],
@@ -1092,6 +1143,7 @@
    "id": "lateral-raise",
    "name": "Lateral Raise",
    "pattern": "raise",
+   "sketch": "raise",
    "primary": [
     "Shoulders"
    ],
@@ -1111,6 +1163,7 @@
    "id": "cable-lateral-raise",
    "name": "Cable Lateral Raise",
    "pattern": "raise",
+   "sketch": "raise",
    "primary": [
     "Shoulders"
    ],
@@ -1130,6 +1183,7 @@
    "id": "machine-lateral-raise",
    "name": "Machine Lateral Raise",
    "pattern": "raise",
+   "sketch": "raise",
    "primary": [
     "Shoulders"
    ],
@@ -1149,6 +1203,7 @@
    "id": "front-raise",
    "name": "Front Raise",
    "pattern": "raise",
+   "sketch": "raise",
    "primary": [
     "Shoulders"
    ],
@@ -1169,6 +1224,7 @@
    "id": "rear-delt-fly",
    "name": "Rear Delt Fly",
    "pattern": "raise",
+   "sketch": "raise",
    "primary": [
     "Shoulders"
    ],
@@ -1191,6 +1247,7 @@
    "id": "cable-rear-delt-fly",
    "name": "Cable Rear Delt Fly",
    "pattern": "raise",
+   "sketch": "raise",
    "primary": [
     "Shoulders"
    ],
@@ -1212,6 +1269,7 @@
    "id": "face-pull",
    "name": "Face Pull",
    "pattern": "horizontal pull",
+   "sketch": "row:seated",
    "primary": [
     "Shoulders"
    ],
@@ -1233,6 +1291,7 @@
    "id": "upright-row",
    "name": "Upright Row",
    "pattern": "vertical pull",
+   "sketch": "generic",
    "primary": [
     "Shoulders",
     "Traps"
@@ -1255,6 +1314,7 @@
    "id": "barbell-curl",
    "name": "Barbell Curl",
    "pattern": "curl",
+   "sketch": "curl",
    "primary": [
     "Biceps"
    ],
@@ -1274,6 +1334,7 @@
    "id": "ez-bar-curl",
    "name": "EZ-Bar Curl",
    "pattern": "curl",
+   "sketch": "curl",
    "primary": [
     "Biceps"
    ],
@@ -1293,6 +1354,7 @@
    "id": "dumbbell-curl",
    "name": "Dumbbell Curl",
    "pattern": "curl",
+   "sketch": "curl",
    "primary": [
     "Biceps"
    ],
@@ -1312,6 +1374,7 @@
    "id": "hammer-curl",
    "name": "Hammer Curl",
    "pattern": "curl",
+   "sketch": "curl",
    "primary": [
     "Biceps"
    ],
@@ -1331,6 +1394,7 @@
    "id": "incline-dumbbell-curl",
    "name": "Incline Dumbbell Curl",
    "pattern": "curl",
+   "sketch": "curl",
    "primary": [
     "Biceps"
    ],
@@ -1350,6 +1414,7 @@
    "id": "preacher-curl",
    "name": "Preacher Curl",
    "pattern": "curl",
+   "sketch": "curl",
    "primary": [
     "Biceps"
    ],
@@ -1369,6 +1434,7 @@
    "id": "cable-curl",
    "name": "Cable Curl",
    "pattern": "curl",
+   "sketch": "curl",
    "primary": [
     "Biceps"
    ],
@@ -1388,6 +1454,7 @@
    "id": "bayesian-curl",
    "name": "Bayesian Curl",
    "pattern": "curl",
+   "sketch": "curl",
    "primary": [
     "Biceps"
    ],
@@ -1407,6 +1474,7 @@
    "id": "concentration-curl",
    "name": "Concentration Curl",
    "pattern": "curl",
+   "sketch": "curl",
    "primary": [
     "Biceps"
    ],
@@ -1426,6 +1494,7 @@
    "id": "spider-curl",
    "name": "Spider Curl",
    "pattern": "curl",
+   "sketch": "curl",
    "primary": [
     "Biceps"
    ],
@@ -1446,6 +1515,7 @@
    "id": "reverse-curl",
    "name": "Reverse Curl",
    "pattern": "curl",
+   "sketch": "curl",
    "primary": [
     "Biceps"
    ],
@@ -1466,6 +1536,7 @@
    "id": "zottman-curl",
    "name": "Zottman Curl",
    "pattern": "curl",
+   "sketch": "curl",
    "primary": [
     "Biceps"
    ],
@@ -1485,6 +1556,7 @@
    "id": "triceps-pushdown",
    "name": "Triceps Pushdown",
    "pattern": "triceps extension",
+   "sketch": "triceps",
    "primary": [
     "Triceps"
    ],
@@ -1504,6 +1576,7 @@
    "id": "rope-pushdown",
    "name": "Rope Pushdown",
    "pattern": "triceps extension",
+   "sketch": "triceps",
    "primary": [
     "Triceps"
    ],
@@ -1525,6 +1598,7 @@
    "id": "overhead-cable-extension",
    "name": "Overhead Cable Extension",
    "pattern": "triceps extension",
+   "sketch": "triceps",
    "primary": [
     "Triceps"
    ],
@@ -1544,6 +1618,7 @@
    "id": "overhead-dumbbell-extension",
    "name": "Overhead Dumbbell Extension",
    "pattern": "triceps extension",
+   "sketch": "triceps",
    "primary": [
     "Triceps"
    ],
@@ -1563,6 +1638,7 @@
    "id": "skull-crusher",
    "name": "Skull Crusher",
    "pattern": "triceps extension",
+   "sketch": "triceps",
    "primary": [
     "Triceps"
    ],
@@ -1583,6 +1659,7 @@
    "id": "dumbbell-skull-crusher",
    "name": "Dumbbell Skull Crusher",
    "pattern": "triceps extension",
+   "sketch": "triceps",
    "primary": [
     "Triceps"
    ],
@@ -1603,6 +1680,7 @@
    "id": "jm-press",
    "name": "JM Press",
    "pattern": "triceps extension",
+   "sketch": "bench",
    "primary": [
     "Triceps"
    ],
@@ -1625,6 +1703,7 @@
    "id": "triceps-kickback",
    "name": "Triceps Kickback",
    "pattern": "triceps extension",
+   "sketch": "triceps",
    "primary": [
     "Triceps"
    ],
@@ -1644,6 +1723,7 @@
    "id": "bench-dips",
    "name": "Bench Dips",
    "pattern": "vertical push",
+   "sketch": "triceps",
    "primary": [
     "Triceps"
    ],
@@ -1663,6 +1743,7 @@
    "id": "machine-triceps-extension",
    "name": "Machine Triceps Extension",
    "pattern": "triceps extension",
+   "sketch": "triceps",
    "primary": [
     "Triceps"
    ],
@@ -1682,6 +1763,7 @@
    "id": "back-squat",
    "name": "Back Squat",
    "pattern": "squat",
+   "sketch": "squat",
    "primary": [
     "Quads",
     "Glutes"
@@ -1705,6 +1787,7 @@
    "id": "front-squat",
    "name": "Front Squat",
    "pattern": "squat",
+   "sketch": "squat:front",
    "primary": [
     "Quads"
    ],
@@ -1728,6 +1811,7 @@
    "id": "paused-squat",
    "name": "Paused Squat",
    "pattern": "squat",
+   "sketch": "squat",
    "primary": [
     "Quads",
     "Glutes"
@@ -1750,6 +1834,7 @@
    "id": "box-squat",
    "name": "Box Squat",
    "pattern": "squat",
+   "sketch": "squat",
    "primary": [
     "Quads",
     "Glutes"
@@ -1772,6 +1857,7 @@
    "id": "goblet-squat",
    "name": "Goblet Squat",
    "pattern": "squat",
+   "sketch": "squat:goblet",
    "primary": [
     "Quads",
     "Glutes"
@@ -1792,6 +1878,7 @@
    "id": "hack-squat",
    "name": "Hack Squat",
    "pattern": "squat",
+   "sketch": "squat",
    "primary": [
     "Quads"
    ],
@@ -1813,6 +1900,7 @@
    "id": "smith-machine-squat",
    "name": "Smith Machine Squat",
    "pattern": "squat",
+   "sketch": "squat",
    "primary": [
     "Quads",
     "Glutes"
@@ -1833,6 +1921,7 @@
    "id": "belt-squat",
    "name": "Belt Squat",
    "pattern": "squat",
+   "sketch": "squat",
    "primary": [
     "Quads",
     "Glutes"
@@ -1855,6 +1944,7 @@
    "id": "leg-press",
    "name": "Leg Press",
    "pattern": "squat",
+   "sketch": "leg-press",
    "primary": [
     "Quads",
     "Glutes"
@@ -1875,6 +1965,7 @@
    "id": "single-leg-press",
    "name": "Single-Leg Press",
    "pattern": "squat",
+   "sketch": "leg-press",
    "primary": [
     "Quads",
     "Glutes"
@@ -1895,6 +1986,7 @@
    "id": "bulgarian-split-squat",
    "name": "Bulgarian Split Squat",
    "pattern": "lunge",
+   "sketch": "lunge",
    "primary": [
     "Quads",
     "Glutes"
@@ -1917,6 +2009,7 @@
    "id": "dumbbell-split-squat",
    "name": "Dumbbell Split Squat",
    "pattern": "lunge",
+   "sketch": "lunge",
    "primary": [
     "Quads",
     "Glutes"
@@ -1940,6 +2033,7 @@
    "id": "walking-lunge",
    "name": "Walking Lunge",
    "pattern": "lunge",
+   "sketch": "lunge",
    "primary": [
     "Quads",
     "Glutes"
@@ -1960,6 +2054,7 @@
    "id": "barbell-lunge",
    "name": "Barbell Lunge",
    "pattern": "lunge",
+   "sketch": "lunge",
    "primary": [
     "Quads",
     "Glutes"
@@ -1980,6 +2075,7 @@
    "id": "reverse-lunge",
    "name": "Reverse Lunge",
    "pattern": "lunge",
+   "sketch": "lunge",
    "primary": [
     "Quads",
     "Glutes"
@@ -2002,6 +2098,7 @@
    "id": "step-up",
    "name": "Step-Up",
    "pattern": "lunge",
+   "sketch": "lunge",
    "primary": [
     "Quads",
     "Glutes"
@@ -2025,6 +2122,7 @@
    "id": "leg-extension",
    "name": "Leg Extension",
    "pattern": "knee extension",
+   "sketch": "knee",
    "primary": [
     "Quads"
    ],
@@ -2044,6 +2142,7 @@
    "id": "romanian-deadlift",
    "name": "Romanian Deadlift",
    "pattern": "hinge",
+   "sketch": "hinge",
    "primary": [
     "Hamstrings",
     "Glutes"
@@ -2064,6 +2163,7 @@
    "id": "dumbbell-romanian-deadlift",
    "name": "Dumbbell Romanian Deadlift",
    "pattern": "hinge",
+   "sketch": "hinge",
    "primary": [
     "Hamstrings",
     "Glutes"
@@ -2084,6 +2184,7 @@
    "id": "stiff-leg-deadlift",
    "name": "Stiff-Leg Deadlift",
    "pattern": "hinge",
+   "sketch": "hinge",
    "primary": [
     "Hamstrings"
    ],
@@ -2105,6 +2206,7 @@
    "id": "single-leg-rdl",
    "name": "Single-Leg RDL",
    "pattern": "hinge",
+   "sketch": "hinge",
    "primary": [
     "Hamstrings",
     "Glutes"
@@ -2125,6 +2227,7 @@
    "id": "good-morning",
    "name": "Good Morning",
    "pattern": "hinge",
+   "sketch": "hinge",
    "primary": [
     "Hamstrings"
    ],
@@ -2146,6 +2249,7 @@
    "id": "lying-leg-curl",
    "name": "Lying Leg Curl",
    "pattern": "knee flexion",
+   "sketch": "knee:curl",
    "primary": [
     "Hamstrings"
    ],
@@ -2165,6 +2269,7 @@
    "id": "seated-leg-curl",
    "name": "Seated Leg Curl",
    "pattern": "knee flexion",
+   "sketch": "knee:curl",
    "primary": [
     "Hamstrings"
    ],
@@ -2184,6 +2289,7 @@
    "id": "nordic-curl",
    "name": "Nordic Curl",
    "pattern": "knee flexion",
+   "sketch": "knee:curl",
    "primary": [
     "Hamstrings"
    ],
@@ -2205,6 +2311,7 @@
    "id": "glute-ham-raise",
    "name": "Glute-Ham Raise",
    "pattern": "knee flexion",
+   "sketch": "knee:curl",
    "primary": [
     "Hamstrings",
     "Glutes"
@@ -2225,6 +2332,7 @@
    "id": "hip-thrust",
    "name": "Hip Thrust",
    "pattern": "hip extension",
+   "sketch": "hip-thrust",
    "primary": [
     "Glutes"
    ],
@@ -2247,6 +2355,7 @@
    "id": "dumbbell-hip-thrust",
    "name": "Dumbbell Hip Thrust",
    "pattern": "hip extension",
+   "sketch": "hip-thrust",
    "primary": [
     "Glutes"
    ],
@@ -2266,6 +2375,7 @@
    "id": "glute-bridge",
    "name": "Glute Bridge",
    "pattern": "hip extension",
+   "sketch": "hip-thrust",
    "primary": [
     "Glutes"
    ],
@@ -2287,6 +2397,7 @@
    "id": "cable-glute-kickback",
    "name": "Cable Glute Kickback",
    "pattern": "hip extension",
+   "sketch": "hip-thrust",
    "primary": [
     "Glutes"
    ],
@@ -2306,6 +2417,7 @@
    "id": "standing-calf-raise",
    "name": "Standing Calf Raise",
    "pattern": "calf raise",
+   "sketch": "calf-raise",
    "primary": [
     "Calves"
    ],
@@ -2325,6 +2437,7 @@
    "id": "seated-calf-raise",
    "name": "Seated Calf Raise",
    "pattern": "calf raise",
+   "sketch": "calf-raise",
    "primary": [
     "Calves"
    ],
@@ -2344,6 +2457,7 @@
    "id": "leg-press-calf-raise",
    "name": "Leg Press Calf Raise",
    "pattern": "calf raise",
+   "sketch": "calf-raise",
    "primary": [
     "Calves"
    ],
@@ -2363,6 +2477,7 @@
    "id": "dumbbell-calf-raise",
    "name": "Dumbbell Calf Raise",
    "pattern": "calf raise",
+   "sketch": "calf-raise",
    "primary": [
     "Calves"
    ],
@@ -2382,6 +2497,7 @@
    "id": "plank",
    "name": "Plank",
    "pattern": "core",
+   "sketch": "core",
    "primary": [
     "Abs"
    ],
@@ -2405,6 +2521,7 @@
    "id": "side-plank",
    "name": "Side Plank",
    "pattern": "core",
+   "sketch": "core",
    "primary": [
     "Abs"
    ],
@@ -2424,6 +2541,7 @@
    "id": "hanging-leg-raise",
    "name": "Hanging Leg Raise",
    "pattern": "core",
+   "sketch": "core:hanging",
    "primary": [
     "Abs"
    ],
@@ -2443,6 +2561,7 @@
    "id": "hanging-knee-raise",
    "name": "Hanging Knee Raise",
    "pattern": "core",
+   "sketch": "core:hanging",
    "primary": [
     "Abs"
    ],
@@ -2462,6 +2581,7 @@
    "id": "lying-leg-raise",
    "name": "Lying Leg Raise",
    "pattern": "core",
+   "sketch": "core:crunch",
    "primary": [
     "Abs"
    ],
@@ -2483,6 +2603,7 @@
    "id": "cable-crunch",
    "name": "Cable Crunch",
    "pattern": "core",
+   "sketch": "core:crunch",
    "primary": [
     "Abs"
    ],
@@ -2502,6 +2623,7 @@
    "id": "crunch",
    "name": "Crunch",
    "pattern": "core",
+   "sketch": "core:crunch",
    "primary": [
     "Abs"
    ],
@@ -2523,6 +2645,7 @@
    "id": "ab-wheel-rollout",
    "name": "Ab Wheel Rollout",
    "pattern": "core",
+   "sketch": "core",
    "primary": [
     "Abs"
    ],
@@ -2544,6 +2667,7 @@
    "id": "pallof-press",
    "name": "Pallof Press",
    "pattern": "core",
+   "sketch": "core",
    "primary": [
     "Abs"
    ],
@@ -2566,6 +2690,7 @@
    "id": "cable-woodchopper",
    "name": "Cable Woodchopper",
    "pattern": "core",
+   "sketch": "core:crunch",
    "primary": [
     "Abs"
    ],
@@ -2585,6 +2710,7 @@
    "id": "russian-twist",
    "name": "Russian Twist",
    "pattern": "core",
+   "sketch": "core:crunch",
    "primary": [
     "Abs"
    ],
@@ -2604,6 +2730,7 @@
    "id": "suitcase-carry",
    "name": "Suitcase Carry",
    "pattern": "carry",
+   "sketch": "generic",
    "primary": [
     "Abs"
    ],
@@ -2625,6 +2752,7 @@
    "id": "farmer-s-carry",
    "name": "Farmer's Carry",
    "pattern": "carry",
+   "sketch": "generic",
    "primary": [
     "Traps"
    ],
