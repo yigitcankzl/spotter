@@ -346,7 +346,8 @@ function pinTitle(program: string, question: string) {
   const literal = screenTitle(program);
   if (literal) return literal;
   const shown = document.querySelector(".screen-host .screen__title")?.textContent?.trim();
-  if (shown) return shown.charAt(0) + shown.slice(1).toLowerCase();
+  // Titles are shown as written now (no uppercase CSS), so keep their case: "Finish Lower B".
+  if (shown) return shown;
   return question.replace(/\?$/, "");
 }
 
