@@ -1,9 +1,24 @@
 import type { Metadata, Viewport } from "next";
-import { Barlow_Condensed, Inter } from "next/font/google";
+import { Atkinson_Hyperlegible_Next } from "next/font/google";
+import localFont from "next/font/local";
+import { PaperDefs } from "@/components/icons";
 import "./globals.css";
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-body" });
-const barlow = Barlow_Condensed({ subsets: ["latin"], weight: ["600", "700"], variable: "--font-display" });
+// Numbers and body text: a face built for legibility, with tabular figures.
+const body = Atkinson_Hyperlegible_Next({ subsets: ["latin"], variable: "--font-body", display: "swap" });
+// Headings, labels, notes: Kalam (SIL OFL, src/app/fonts/OFL-Kalam.txt), self-hosted.
+// Kalam covers everything except the digits 0-9, so a number inside a handwritten label or note
+// still falls through to Atkinson (see --hand in globals.css): "e1RM" never reads as "eIRM".
+const hand = localFont({
+  src: [
+    { path: "./fonts/kalam-regular.woff2", weight: "400" },
+    { path: "./fonts/kalam-bold.woff2", weight: "700" },
+  ],
+  variable: "--font-hand",
+  display: "swap",
+  adjustFontFallback: false,
+  declarations: [{ prop: "unicode-range", value: "U+0000-002F, U+003A-FFFF" }],
+});
 
 export const metadata: Metadata = {
   title: "Spotter · ask your training log",
@@ -14,13 +29,16 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#0b0c0e",
+  themeColor: "#f8f9f4",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${barlow.variable}`}>
-      <body>{children}</body>
+    <html lang="en" className={`${body.variable} ${hand.variable}`}>
+      <body>
+        <PaperDefs />
+        {children}
+      </body>
     </html>
   );
 }

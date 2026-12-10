@@ -2,7 +2,7 @@
 
 import { useIsStreaming, useStateField, useTriggerAction } from "@openuidev/react-lang";
 import { useEffect, useRef, useState } from "react";
-import { CheckIcon, PlusIcon, SwapIcon } from "./icons";
+import { PenTick, PlusIcon, SwapIcon } from "./icons";
 
 export interface PlanSet {
   index: number;
@@ -170,7 +170,7 @@ export function SetLoggerView({
           <span role="columnheader">kg</span>
           <span role="columnheader">Reps</span>
           <span role="columnheader" className="sl__check-h">
-            <CheckIcon size={14} />
+            Done
           </span>
         </div>
         {rows.map((r, i) => (
@@ -218,7 +218,7 @@ export function SetLoggerView({
               disabled={!canLog}
               onClick={() => toggle(i)}
             >
-              <CheckIcon size={18} />
+              <PenTick size={30} />
             </button>
           </div>
         ))}

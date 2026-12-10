@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 interface Point {
   date?: string;
@@ -38,6 +38,7 @@ function useWidth() {
 
 export function ProgressChartView({ history, metric }: { history: History | null | undefined; metric?: string | null }) {
   const [ref, width] = useWidth();
+  const gridId = `graph${useId().replace(/:/g, "")}`;
   const [hover, setHover] = useState<number | null>(null);
   const useTop = metric === "top";
   const points = history?.points ?? [];
@@ -69,6 +70,8 @@ export function ProgressChartView({ history, metric }: { history: History | null
     const range = Math.max(5, hi - lo);
     lo = Math.floor((lo - range * 0.15) / 5) * 5;
     hi = Math.ceil((hi + range * 0.12) / 5) * 5;
+    // An even span keeps the middle label on a whole number and on a graph-paper line.
+    if ((hi - lo) % 10) hi += 5;
   }
   const iw = Math.max(1, width - pad.l - pad.r);
   const ih = height - pad.t - pad.b - (hasDeload ? deloadStrip : 0);
@@ -79,10 +82,11 @@ export function ProgressChartView({ history, metric }: { history: History | null
   const span = Math.max(1, (days.at(-1) ?? 1) - d0);
   const x = (i: number) => pad.l + (points.length <= 1 ? iw / 2 : ((days[i] - d0) / span) * iw);
   const y = (v: number) => pad.t + ih - ((v - lo) / (hi - lo || 1)) * ih;
-  const ticks = [lo, Math.round((lo + hi) / 2 / 5) * 5, hi];
+  const ticks = [lo, (lo + hi) / 2, hi];
   const py = (i: number) => (points[i].deload && hasDeload ? stripY : y(values[i]));
   const path = lineIdx.map((i, k) => `${k ? "L" : "M"}${x(i).toFixed(1)},${y(values[i]).toFixed(1)}`).join("");
-  const area = ready ? `${path}L${x(lineIdx.at(-1)!)},${pad.t + ih}L${x(lineIdx[0])},${pad.t + ih}Z` : "";
+  // Graph paper: square cells, four per gap between the labelled lines, so the labels sit on major lines.
+  const cell = ih / 8;
   const latest = history?.latest;
   const change = history?.summary?.changeKg ?? 0;
   const lastPR = points.reduce((acc, p, i) => (p.isPR ? i : acc), -1);
@@ -128,11 +132,12 @@ export function ProgressChartView({ history, metric }: { history: History | null
             onPointerLeave={() => setHover(null)}
           >
             <defs>
-              <linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.28" />
-                <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
-              </linearGradient>
+              <pattern id={gridId} x={pad.l} y={pad.t} width={cell} height={cell} patternUnits="userSpaceOnUse">
+                <path d={`M${cell} 0V${cell}M0 ${cell}H${cell}`} className="chart__cell" />
+              </pattern>
             </defs>
+            <rect x={pad.l} y={pad.t} width={iw} height={ih} fill={`url(#${gridId})`} />
+            <rect x={pad.l} y={pad.t} width={iw} height={ih} className="chart__frame" />
             {ticks.map((t) => (
               <g key={t}>
                 <line x1={pad.l} x2={pad.l + iw} y1={y(t)} y2={y(t)} className="chart__grid" />
@@ -141,23 +146,29 @@ export function ProgressChartView({ history, metric }: { history: History | null
                 </text>
               </g>
             ))}
-            <path d={area} fill="url(#chartFill)" />
             {hasDeload ? (
               <text x={pad.l} y={stripY + 4} className="chart__axis">
                 Deload
               </text>
             ) : null}
-            <path d={path} fill="none" stroke="var(--accent)" strokeWidth={2.25} strokeLinejoin="round" strokeLinecap="round" />
+            <path d={path} className="chart__line" filter="url(#pencil)" />
             {points.map((p, i) =>
               p.deload ? (
                 <circle key={i} cx={x(i)} cy={py(i)} r={4} className="chart__deload" />
               ) : p.isPR ? (
                 <g key={i}>
-                  <circle cx={x(i)} cy={y(values[i])} r={i === lastPR ? 6 : 4.5} className="chart__pr" />
+                  <circle cx={x(i)} cy={y(values[i])} r={4} className="chart__pr" />
                   {i === lastPR ? (
-                    <text x={x(i)} y={y(values[i]) - 12} textAnchor="middle" className="chart__pr-label">
-                      PR
-                    </text>
+                    <>
+                      {/* the latest record gets circled in red pen */}
+                      <path
+                        d={`M${x(i) + 4},${y(values[i]) - 11} c-9,-2 -16,3 -16,10 c0,8 8,12 15,11 c8,-1 13,-7 12,-13 c-1,-6 -7,-9 -14,-8`}
+                        className="chart__pr-loop"
+                      />
+                      <text x={x(i) - 16} y={y(values[i]) - 14} textAnchor="end" className="chart__pr-label">
+                        PR
+                      </text>
+                    </>
                   ) : null}
                 </g>
               ) : (

@@ -84,7 +84,7 @@ export function RestTimerView({ seconds }: { seconds?: number | null }) {
           </div>
         ) : (
           <div className="rest__text">
-            <span className="rest__label rest__label--idle">Rest timer starts when you check a set</span>
+            <span className="rest__label rest__label--idle">Rest timer starts when you tick a set</span>
           </div>
         )}
       </div>

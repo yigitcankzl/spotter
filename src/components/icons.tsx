@@ -100,3 +100,48 @@ export const BackIcon = (p: P) => (
     <path d="M15 5l-7 7 7 7" />
   </svg>
 );
+
+// ── Pen doodles: the notebook's hand-drawn marks ──
+
+/** A pen tick, drawn the way you'd tick a set in a paper log. */
+export const PenTick = (p: P) => (
+  <svg {...base(p)} strokeWidth={2.6} style={{ overflow: "visible", ...p.style }}>
+    <path d="M2.8 12.6c1.9.8 3.6 3.1 5.2 6.6.3.7.8.7 1.2 0C12.6 11.9 17 6.4 23.6.8" />
+  </svg>
+);
+
+/** A loose pen loop drawn around a value (a PR). Stretches to its box. */
+export const PenCircle = ({ className }: { className?: string }) => (
+  <svg className={className} viewBox="0 0 100 60" preserveAspectRatio="none" fill="none" aria-hidden>
+    <path
+      d="M62 7C40 3 12 8 6 27c-5 17 20 28 48 27 27-1 42-11 40-26C92 12 70 3 40 8"
+      stroke="currentColor"
+      strokeWidth="2.6"
+      strokeLinecap="round"
+      vectorEffect="non-scaling-stroke"
+    />
+  </svg>
+);
+
+/** A quick five-point star, the margin mark for a new record. */
+export const PenStar = (p: P) => (
+  <svg {...base(p)} strokeWidth={2}>
+    <path d="M12 3.2l2.5 5.6 6 .5-4.6 3.9 1.5 6-5.4-3.3-5.3 3.4 1.3-6.1L3.4 9.3l6.1-.5L12 3.2z" />
+  </svg>
+);
+
+/** SVG filters shared by the whole app. `#rough` wobbles drawn outlines (never text). */
+export function PaperDefs() {
+  return (
+    <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden focusable="false">
+      <filter id="rough" x="-5%" y="-5%" width="110%" height="110%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="3" />
+        <feDisplacementMap in="SourceGraphic" scale="2.6" />
+      </filter>
+      <filter id="pencil" x="-2%" y="-10%" width="104%" height="120%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="2" seed="8" />
+        <feDisplacementMap in="SourceGraphic" scale="1.6" />
+      </filter>
+    </svg>
+  );
+}

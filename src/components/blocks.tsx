@@ -2,7 +2,7 @@
 
 import { useIsStreaming, useStateField, useTriggerAction } from "@openuidev/react-lang";
 import { useState, type ReactNode } from "react";
-import { CheckIcon, ChevronIcon, HeartPulseIcon, InfoIcon, SparkIcon, SwapIcon, TrophyIcon } from "./icons";
+import { ChevronIcon, HeartPulseIcon, InfoIcon, PenCircle, PenStar, PenTick, SparkIcon, SwapIcon, TrophyIcon } from "./icons";
 
 const n = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
 const kgFmt = (v: number) => (v >= 10000 ? `${(v / 1000).toFixed(1)}t` : v.toLocaleString("en-US"));
@@ -44,7 +44,19 @@ export function StatView({ label, value, hint, tone }: { label: string; value: u
   return (
     <div className={`stat ${tone ? `stat--${tone}` : ""}`}>
       <div className="stat__label">{label}</div>
-      <div className="stat__value">{empty ? <span className="skeleton-text" /> : <StatValue value={value} />}</div>
+      <div className="stat__value">
+        {empty ? (
+          <span className="skeleton-text" />
+        ) : tone === "pr" ? (
+          // A record gets the pen loop, the way you'd circle it in a paper log.
+          <span className="stat__circled">
+            <StatValue value={value} />
+            <PenCircle className="pen-loop" />
+          </span>
+        ) : (
+          <StatValue value={value} />
+        )}
+      </div>
       {hint ? <div className="stat__hint">{hint}</div> : null}
     </div>
   );
@@ -54,7 +66,8 @@ function StatValue({ value }: { value: unknown }) {
   if (typeof value === "number") return <>{value.toLocaleString("en-US")}</>;
   const text = String(value);
   const m = text.match(/^([+−-]?[\d.,]+)\s(kg|sets|min|reps)$/);
-  if (!m) return <>{text}</>;
+  // A word value ("Up", "Upper B", "No PRs today") is written by hand; numbers stay in the clean face.
+  if (!m) return /\d/.test(text) ? <>{text}</> : <span className="stat__word">{text}</span>;
   return (
     <span className={`stat__num ${m[1].length > 5 ? "stat__num--long" : ""}`}>
       {m[1]}
@@ -299,7 +312,7 @@ export function RecordListView({ records }: { records: RecordLike[] | null | und
       {list.map((r, i) => (
         <li key={i} className="list__item">
           <span className={`list__icon ${r.recent ? "is-recent" : ""}`}>
-            <TrophyIcon size={16} />
+            {r.recent ? <PenStar size={22} /> : <TrophyIcon size={18} />}
           </span>
           <div className="list__main">
             <div className="list__title">
@@ -406,7 +419,7 @@ export function SwapListView({ options, swap, onSwap }: { options: SwapOptionsLi
     return (
       <div className="swap swap--done" role="status">
         <span className="swap__ok">
-          <CheckIcon size={16} />
+          <PenTick size={28} />
         </span>
         <div className="swap__done-text">
           <b>{done.to}</b> replaces {done.from} in today’s workout.
@@ -484,7 +497,7 @@ export function WorkoutSummaryView({ summary, onSave }: { summary: SummaryLike |
   return (
     <div className="sum">
       <div className={`sum__status ${summary.status === "saved" ? "is-saved" : ""}`}>
-        {summary.status === "saved" ? <CheckIcon size={14} /> : null}
+        {summary.status === "saved" ? <PenTick size={20} /> : null}
         {summary.statusLabel}
       </div>
       <div className="stats sum__stats">
