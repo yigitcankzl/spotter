@@ -17,8 +17,8 @@ export const TOOL_SPECS: ToolSpec[] = [
   {
     name: "get_today_plan",
     description:
-      "Today's workout from the lifter's program, with suggested loads from progressive overload and last time's sets. Each item of exercises is passed whole to SetLogger.",
-    inputSchema: obj({}),
+      "Today's workout from the lifter's program, with suggested loads from progressive overload and last time's sets. Each item of exercises is passed whole to SetLogger. With minutes, only the lifts that fit that time are returned (compounds first) and skippedLabel names the rest.",
+    inputSchema: obj({ minutes: s("number", "optional time budget, e.g. 30") }),
     outputSchema: obj({
       dateLabel: s("string"),
       day: s("string", "program day, e.g. 'Upper B'"),
@@ -30,6 +30,8 @@ export const TOOL_SPECS: ToolSpec[] = [
       totalSets: s("number"),
       progressPct: s("number"),
       volumeKg: s("number"),
+      timeLabel: s("string", "e.g. '3 of 6 lifts, ~30 min'"),
+      skippedLabel: s("string", "empty unless minutes cut lifts"),
       exercises: arr(
         obj({
           id: s("string"),
@@ -40,6 +42,8 @@ export const TOOL_SPECS: ToolSpec[] = [
           restSec: s("number"),
           doneSets: s("number"),
           totalSets: s("number"),
+          canSwap: s("boolean"),
+          alternatives: arr(obj({ name: s("string"), why: s("string") })),
           sets: arr(obj({ index: s("number"), prev: s("string"), kg: s("number"), reps: s("number"), done: s("boolean") })),
         }),
       ),
@@ -48,11 +52,13 @@ export const TOOL_SPECS: ToolSpec[] = [
   {
     name: "exercise_history",
     description:
-      "One lift over time: top set and estimated 1RM (e1RM) per session, PR flags, trend. Pass the whole result to ProgressChart.",
+      "One lift over time: top set and estimated 1RM (e1RM) per session, PR flags, trend. Deload weeks are flagged and left out of change, trend and latest. Pass the whole result to ProgressChart. Use subtitle or rangeLabel for the dates the data really covers.",
     inputSchema: obj({ exercise: exerciseRef, weeks: s("number", "how far back, default 12") }, ["exercise"]),
     outputSchema: obj({
       found: s("boolean"),
       exercise: obj({ id: s("string"), name: s("string"), muscles: s("string") }),
+      subtitle: s("string", "e.g. 'Back Squat · 14 sessions, Oct 16 – Dec 8'"),
+      rangeLabel: s("string", "e.g. 'Oct 16 – Dec 8'"),
       points: arr(obj({ label: s("string"), topSet: s("string"), e1rm: s("number"), isPR: s("boolean"), deload: s("boolean") })),
       best: obj({ e1rm: s("number"), e1rmLabel: s("string"), topSet: s("string"), label: s("string") }),
       latest: obj({ e1rm: s("number"), e1rmLabel: s("string"), topSet: s("string"), label: s("string"), sets: s("string") }),
@@ -94,7 +100,10 @@ export const TOOL_SPECS: ToolSpec[] = [
     description: "Best estimated 1RM per exercise, heaviest first. recent = set in the last 14 days.",
     inputSchema: obj({ limit: s("number", "default 8") }),
     outputSchema: obj({
-      recentCount: s("number"),
+      liftsLabel: s("string", "how many lifts are listed, e.g. '10 lifts' (each lift has one record)"),
+      recentCount: s("number", "records set in the last 14 days"),
+      subtitle: s("string"),
+      recentLabel: s("string", "e.g. '2 new in the last 2 weeks'"),
       records: arr(obj({ exercise: s("string"), topSet: s("string"), e1rm: s("number"), label: s("string"), recent: s("boolean") })),
     }),
   },
@@ -116,7 +125,7 @@ export const TOOL_SPECS: ToolSpec[] = [
       query: s("string"),
       muscle: s("string"),
       equipment: s("string"),
-      exclude_pattern: s("string"),
+      exclude_pattern: s("string", "movement patterns to leave out, comma separated, e.g. 'squat, lunge'"),
       limit: s("number", "default 6"),
     }),
     outputSchema: obj({
@@ -139,6 +148,72 @@ export const TOOL_SPECS: ToolSpec[] = [
     }),
   },
   {
+    name: "swap_options",
+    description:
+      "Alternatives from the catalog for one exercise: same primary muscles, same movement and equipment ranked first, excluding lifts already in today's workout. Pass options to SwapList.",
+    inputSchema: obj({ exercise: exerciseRef, limit: s("number", "default 5") }, ["exercise"]),
+    outputSchema: obj({
+      found: s("boolean"),
+      from: obj({ name: s("string"), muscles: s("string"), equipment: s("string") }),
+      canSwap: s("boolean"),
+      status: s("string", "why a swap is not possible, else empty"),
+      subtitle: s("string"),
+      options: arr(obj({ name: s("string"), muscles: s("string"), equipment: s("string"), why: s("string") })),
+    }),
+  },
+  {
+    name: "workout_summary",
+    description:
+      "Summary of today's workout so far: sets, kg lifted, PRs hit, each lift compared with last time on the same program day, and whether it is saved. Pass the whole result to WorkoutSummary.",
+    inputSchema: obj({}),
+    outputSchema: obj({
+      found: s("boolean"),
+      status: s("string", "open | saved | empty"),
+      statusLabel: s("string"),
+      title: s("string"),
+      subtitle: s("string"),
+      setsLabel: s("string"),
+      volumeLabel: s("string"),
+      minutesLabel: s("string"),
+      compareLabel: s("string", "e.g. '+6% volume vs last Lower B'"),
+      prCount: s("number"),
+      prLabel: s("string"),
+      prs: arr(obj({ exercise: s("string"), topSet: s("string"), e1rm: s("number"), label: s("string") })),
+      lifts: arr(obj({ name: s("string"), today: s("string"), last: s("string"), change: s("string") })),
+    }),
+  },
+  {
+    name: "session_detail",
+    description: "One past workout with every lift and set. ago 0 (default) = the most recent workout, which is what 'last time' or 'my last workout' means; 1 = the one before that. Pass the whole result to SessionDetail.",
+    inputSchema: obj({ ago: s("number", "0 = most recent workout (default)") }),
+    outputSchema: obj({
+      found: s("boolean"),
+      title: s("string", "program day"),
+      subtitle: s("string", "date and how long ago"),
+      setsLabel: s("string"),
+      volumeLabel: s("string"),
+      minutesLabel: s("string"),
+      compareLabel: s("string"),
+      lifts: arr(obj({ name: s("string"), sets: s("string"), top: s("string") })),
+    }),
+  },
+  {
+    name: "form_guide",
+    description:
+      "Curated technique notes for a main lift: setup, steps and common mistakes, with the source. Pass the whole result to FormGuide. For lifts without notes, hasGuide is false and description holds the catalog how-to.",
+    inputSchema: obj({ exercise: exerciseRef }, ["exercise"]),
+    outputSchema: obj({
+      found: s("boolean"),
+      hasGuide: s("boolean"),
+      name: s("string"),
+      muscles: s("string"),
+      setup: s("string"),
+      steps: arr(s("string")),
+      mistakes: arr(s("string")),
+      source: s("string"),
+    }),
+  },
+  {
     name: "log_set",
     description:
       "MUTATION. Write one set to today's workout. Only ever called as Mutation(\"log_set\", {set: $set}); SetLogger fills $set when the lifter checks a set.",
@@ -147,13 +222,14 @@ export const TOOL_SPECS: ToolSpec[] = [
   },
   {
     name: "swap_exercise",
-    description: "MUTATION. Replace an exercise in today's workout with another one (only before any of its sets are logged).",
-    inputSchema: obj({ from: exerciseRef, to: exerciseRef }, ["from", "to"]),
-    outputSchema: obj({ ok: s("boolean"), message: s("string") }),
+    description:
+      "MUTATION. Replace an exercise in today's workout (only before any of its sets are logged). Only ever called as Mutation(\"swap_exercise\", {swap: $swap}); SwapList fills $swap = {from, to} when the lifter taps an option.",
+    inputSchema: obj({ swap: obj({ from: exerciseRef, to: exerciseRef }) }, ["swap"]),
+    outputSchema: obj({ ok: s("boolean"), from: s("string"), to: s("string"), message: s("string") }),
   },
   {
     name: "finish_workout",
-    description: "MUTATION. Mark today's workout as finished and keep only the checked sets.",
+    description: "MUTATION. Save today's workout and end the session (keeps only checked sets). Put it on the workout summary screen.",
     inputSchema: obj({}),
     outputSchema: obj({ ok: s("boolean"), message: s("string") }),
   },

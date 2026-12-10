@@ -52,6 +52,13 @@ export function resetDemo() {
   listeners.forEach((l) => l());
 }
 
+/** Empty log for a real lifter: no demo history. */
+export function startFresh() {
+  cache = { version: 1, demo: false, lifter: { name: "", unit: "kg" }, seededOn: new Date().toISOString().slice(0, 10), sessions: [] };
+  persist();
+  listeners.forEach((l) => l());
+}
+
 export function subscribe(listener: Listener) {
   listeners.add(listener);
   return () => {
