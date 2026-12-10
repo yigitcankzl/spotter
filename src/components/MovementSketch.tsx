@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { memo, useId } from "react";
 import { resolveExercise } from "@/lib/catalog";
 import { kitFor, sketchSvg } from "@/lib/movements";
 import { CloseIcon } from "./icons";
@@ -11,7 +11,9 @@ const SIZES = { xs: 38, sm: 48, md: 72, lg: 200 } as const;
  * An ink doodle of how a lift moves: loops between the start and end pose, or (with reduced motion)
  * a still strip of both. Small ones open a large copy in a popover when tapped.
  */
-export function MovementSketchView({ exercise, size = "sm", zoom = true }: { exercise: string | null | undefined; size?: keyof typeof SIZES; zoom?: boolean }) {
+// Memoised: React 19 re-sets innerHTML whenever a parent re-renders (the __html object is new), which
+// restarts the SMIL animation. Workout mode re-renders every 250 ms for its clock.
+export const MovementSketchView = memo(function MovementSketchView({ exercise, size = "sm", zoom = true }: { exercise: string | null | undefined; size?: keyof typeof SIZES; zoom?: boolean }) {
   const popId = useId();
   const ex = exercise ? resolveExercise(exercise) : null;
   if (!ex) return null;
@@ -45,4 +47,4 @@ export function MovementSketchView({ exercise, size = "sm", zoom = true }: { exe
       </div>
     </>
   );
-}
+});
