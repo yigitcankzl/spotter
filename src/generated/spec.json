@@ -31,7 +31,7 @@
     },
     "HealthNote": {
       "signature": "HealthNote()",
-      "description": "Fixed safety line: 'If pain persists, see a professional'. REQUIRED on every screen where the lifter mentions pain, injury, soreness that hurts, or a medical condition."
+      "description": "Fixed safety line: 'If pain persists, see a professional'. REQUIRED on every screen where the lifter mentions pain, injury, soreness that hurts, or a medical condition, and never on other screens."
     },
     "FollowUps": {
       "signature": "FollowUps(items: string[])",
@@ -650,7 +650,7 @@
         "type": "object",
         "properties": {},
         "additionalProperties": false,
-        "description": "Fixed safety line: 'If pain persists, see a professional'. REQUIRED on every screen where the lifter mentions pain, injury, soreness that hurts, or a medical condition."
+        "description": "Fixed safety line: 'If pain persists, see a professional'. REQUIRED on every screen where the lifter mentions pain, injury, soreness that hurts, or a medical condition, and never on other screens."
       },
       "FollowUps": {
         "type": "object",

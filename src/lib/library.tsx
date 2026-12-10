@@ -80,7 +80,7 @@ const Note = defineComponent({
 const HealthNote = defineComponent({
   name: "HealthNote",
   description:
-    "Fixed safety line: 'If pain persists, see a professional'. REQUIRED on every screen where the lifter mentions pain, injury, soreness that hurts, or a medical condition.",
+    "Fixed safety line: 'If pain persists, see a professional'. REQUIRED on every screen where the lifter mentions pain, injury, soreness that hurts, or a medical condition, and never on other screens.",
   props: z.object({}),
   component: () => <HealthNoteView />,
 });
