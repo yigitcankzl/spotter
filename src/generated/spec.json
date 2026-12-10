@@ -43,7 +43,7 @@
     },
     "WorkoutProgress": {
       "signature": "WorkoutProgress(plan: any)",
-      "description": "Progress ring for today's workout: sets done, time estimate, kg lifted. Pass the whole get_today_plan result."
+      "description": "Progress ring for today's workout: sets done, time estimate, kg lifted, and the Start workout button that opens workout mode (full screen, one lift at a time, big set rows, rest countdown; no model call). Pass the whole get_today_plan result."
     },
     "SetLogger": {
       "signature": "SetLogger(exercise: any, logged: $binding<any>, onLog: ActionExpression, swap?: $binding<any>, onSwap?: ActionExpression)",
@@ -779,7 +779,7 @@
           "plan"
         ],
         "additionalProperties": false,
-        "description": "Progress ring for today's workout: sets done, time estimate, kg lifted. Pass the whole get_today_plan result."
+        "description": "Progress ring for today's workout: sets done, time estimate, kg lifted, and the Start workout button that opens workout mode (full screen, one lift at a time, big set rows, rest countdown; no model call). Pass the whole get_today_plan result."
       },
       "SetLogger": {
         "type": "object",

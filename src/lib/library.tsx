@@ -106,7 +106,7 @@ const Button = defineComponent({
 
 const WorkoutProgress = defineComponent({
   name: "WorkoutProgress",
-  description: "Progress ring for today's workout: sets done, time estimate, kg lifted. Pass the whole get_today_plan result.",
+  description: "Progress ring for today's workout: sets done, time estimate, kg lifted, and the Start workout button that opens workout mode (full screen, one lift at a time, big set rows, rest countdown; no model call). Pass the whole get_today_plan result.",
   props: z.object({ plan: data }),
   component: ({ props }) => <WorkoutProgressView plan={props.plan} />,
 });

@@ -4,6 +4,7 @@ import { useIsStreaming, useStateField, useTriggerAction } from "@openuidev/reac
 import { useState, type ReactNode } from "react";
 import { ChevronIcon, HeartPulseIcon, InfoIcon, PenCircle, PenStar, PenTick, SparkIcon, SwapIcon } from "./icons";
 import { MovementSketchView } from "./MovementSketch";
+import { enterWorkoutMode, useWorkoutMode } from "./WorkoutMode";
 
 const n = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
 const kgFmt = (v: number) => (v >= 10000 ? `${(v / 1000).toFixed(1)}t` : v.toLocaleString("en-US"));
@@ -160,6 +161,7 @@ interface PlanLike {
 }
 
 export function WorkoutProgressView({ plan }: { plan: PlanLike | null | undefined }) {
+  const mode = useWorkoutMode();
   const done = n(plan?.doneSets);
   const total = n(plan?.totalSets);
   const pct = total ? Math.round((done / total) * 100) : 0;
@@ -197,6 +199,11 @@ export function WorkoutProgressView({ plan }: { plan: PlanLike | null | undefine
         </div>
       </div>
       {plan?.lastTime ? <div className="wp__foot">{[plan.focus, plan.lastTime].filter(Boolean).join(" · ")}</div> : null}
+      {plan && plan.status !== "done" && total ? (
+        <button type="button" className="btn btn--primary wp__start" onClick={enterWorkoutMode}>
+          {mode ? "Resume workout mode" : done ? "Continue in workout mode" : "Start workout"}
+        </button>
+      ) : null}
     </div>
   );
 }
