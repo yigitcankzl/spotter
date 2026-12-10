@@ -3,7 +3,7 @@
 import { mergeStatements, Renderer, type OpenUIError } from "@openuidev/react-lang";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { library } from "@/lib/library";
-import { completeStatements, repairProgram, dedupeQueries, extractProgram, intentOf, screenTitle } from "@/lib/program-text";
+import { completeStatements, repairProgram, refreshPlanAfterSwap, dedupeQueries, extractProgram, intentOf, screenTitle } from "@/lib/program-text";
 import { loadDB, resetDemo, startFresh, subscribe } from "@/lib/store";
 import { homeSummary, toolProvider } from "@/lib/tools";
 import { ArrowUpIcon, CloseIcon, DumbbellIcon, PinIcon, RefreshIcon } from "./icons";
@@ -117,7 +117,7 @@ export default function SpotterApp() {
       const flush = () => {
         frame = 0;
         const done = repairProgram(completeStatements(extractProgram(raw)));
-        const text = base ? (done ? mergeStatements(base, done) : base) : done;
+        const text = base ? (done ? refreshPlanAfterSwap(mergeStatements(base, done)) : base) : done;
         setView((v) => (v.kind === "screen" && v.streaming ? { ...v, streamText: text } : v));
       };
       try {
@@ -141,7 +141,7 @@ export default function SpotterApp() {
         }
         if (frame) cancelAnimationFrame(frame);
         const latest = dedupeQueries(repairProgram(extractProgram(raw)));
-        const merged = base ? dedupeQueries(mergeStatements(base, latest)) : latest;
+        const merged = base ? dedupeQueries(refreshPlanAfterSwap(mergeStatements(base, latest))) : latest;
         if (!/^\s*root\s*=/m.test(merged)) throw new Error("The model didn't return a screen. Try asking again.");
         setView((v) =>
           v.kind === "screen" ? { ...v, program: merged, streamText: "", base: null, streaming: false } : v,

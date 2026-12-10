@@ -189,5 +189,24 @@ export function hoistQueries(program: string): string {
   return added.length ? [...out, ...added].join("\n") : program;
 }
 
+/**
+ * A swap changes today's plan, so every Action that runs the swap_exercise Mutation also reruns
+ * the get_today_plan Query. An edit that adds a SwapList under the workout often wires only
+ * Action([@Run(swapEx)]); without this the list above it stays stale. Run on the merged program,
+ * because an edit patch alone doesn't contain the plan Query.
+ */
+export function refreshPlanAfterSwap(program: string): string {
+  const plan = program.match(/^\s*(\w+)\s*=\s*Query\("get_today_plan"/m)?.[1];
+  if (!plan) return program;
+  const swaps = [...program.matchAll(/^\s*(\w+)\s*=\s*Mutation\("swap_exercise"/gm)].map((m) => m[1]);
+  let out = program;
+  for (const m of swaps) {
+    out = out.replace(new RegExp(`Action\\(\\[([^\\]]*@Run\\(${m}\\)[^\\]]*)\\]\\)`, "g"), (whole, inner: string) =>
+      new RegExp(`@Run\\(${plan}\\)`).test(inner) ? whole : `Action([${inner}, @Run(${plan})])`,
+    );
+  }
+  return out;
+}
+
 /** Small structural repairs applied to every model reply before rendering. */
-export const repairProgram = (program: string) => adoptOrphans(fixPlanTitle(hoistQueries(program)));
+export const repairProgram = (program: string) => refreshPlanAfterSwap(adoptOrphans(fixPlanTitle(hoistQueries(program))));

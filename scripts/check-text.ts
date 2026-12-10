@@ -1,6 +1,6 @@
 // Self-check for the program-text helpers: `node scripts/check-text.ts`
 import assert from "node:assert/strict";
-import { adoptOrphans, changedStatements, fixPlanTitle, hoistQueries, splitStatements, completeStatements, intentOf, statementNames } from "../src/lib/program-text.ts";
+import { adoptOrphans, refreshPlanAfterSwap, changedStatements, fixPlanTitle, hoistQueries, splitStatements, completeStatements, intentOf, statementNames } from "../src/lib/program-text.ts";
 
 const edits = ["make it shorter", "swap squats", "show 8 weeks instead", "add deadlift", "can you make this shorter", "remove the chart"];
 const fresh = ["what did I do last time?", "plan a 30-min workout, I'm short on time", "compare my squat and deadlift", "what are my PRs?", "my knee hurts", "how do I squat?", "How's my bench going?"];
@@ -18,4 +18,11 @@ assert.equal(fixPlanTitle('root = Screen("Knee", "", [a])\nplan = Query("get_tod
 assert.equal(hoistQueries('g = FormGuide(Query("form_guide", {exercise: "a(b)"}, {steps: []}))'), 'g = FormGuide(q1)\nq1 = Query("form_guide", {exercise: "a(b)"}, {steps: []})');
 assert.deepEqual(splitStatements('a = X([\n  b,\n])\nb = Y()'), ['a = X([\n  b,\n])', 'b = Y()']);
 assert.deepEqual(changedStatements('root = S([a])\na = Q("x", {})', ['root = S([a, b])', 'a = Q("x",  {})', 'b = T()']), ['root = S([a, b])', 'b = T()']);
+const swapEdit = 'plan = Query("get_today_plan", {}, {})\nswapEx = Mutation("swap_exercise", {swap: $swap})\npicker = SwapList(opts, $swap, Action([@Run(swapEx)]))\ndoSwap = Action([@Run(swapEx), @Run(plan)])';
+assert.equal(
+  refreshPlanAfterSwap(swapEdit),
+  'plan = Query("get_today_plan", {}, {})\nswapEx = Mutation("swap_exercise", {swap: $swap})\npicker = SwapList(opts, $swap, Action([@Run(swapEx), @Run(plan)]))\ndoSwap = Action([@Run(swapEx), @Run(plan)])',
+);
+const swapScreen = 'swapEx = Mutation("swap_exercise", {swap: $swap})\npicker = SwapList(opts, $swap, Action([@Run(swapEx)]))';
+assert.equal(refreshPlanAfterSwap(swapScreen), swapScreen);
 console.log("program-text: ok");
