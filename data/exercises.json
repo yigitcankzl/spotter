@@ -33,7 +33,7 @@
    "id": "incline-bench-press",
    "name": "Incline Bench Press",
    "pattern": "horizontal push",
-   "sketch": "bench",
+   "sketch": "bench:incline",
    "primary": [
     "Chest"
    ],
@@ -81,7 +81,7 @@
    "id": "incline-dumbbell-press",
    "name": "Incline Dumbbell Press",
    "pattern": "horizontal push",
-   "sketch": "bench",
+   "sketch": "bench:incline",
    "primary": [
     "Chest"
    ],
@@ -218,7 +218,7 @@
    "id": "smith-incline-press",
    "name": "Smith Incline Press",
    "pattern": "horizontal push",
-   "sketch": "bench",
+   "sketch": "bench:incline",
    "primary": [
     "Chest"
    ],
@@ -260,7 +260,7 @@
    "id": "incline-dumbbell-fly",
    "name": "Incline Dumbbell Fly",
    "pattern": "chest fly",
-   "sketch": "bench",
+   "sketch": "bench:incline",
    "primary": [
     "Chest"
    ],
@@ -388,7 +388,7 @@
    "id": "dips",
    "name": "Dips",
    "pattern": "vertical push",
-   "sketch": "triceps",
+   "sketch": "triceps:dip",
    "primary": [
     "Chest",
     "Triceps"
@@ -926,7 +926,7 @@
    "id": "back-extension",
    "name": "Back Extension",
    "pattern": "hinge",
-   "sketch": "hinge",
+   "sketch": "hinge:extension",
    "primary": [
     "Glutes",
     "Hamstrings"
@@ -947,7 +947,7 @@
    "id": "barbell-shrug",
    "name": "Barbell Shrug",
    "pattern": "shrug",
-   "sketch": "generic",
+   "sketch": "shrug",
    "primary": [
     "Traps"
    ],
@@ -967,7 +967,7 @@
    "id": "dumbbell-shrug",
    "name": "Dumbbell Shrug",
    "pattern": "shrug",
-   "sketch": "generic",
+   "sketch": "shrug",
    "primary": [
     "Traps"
    ],
@@ -1291,7 +1291,7 @@
    "id": "upright-row",
    "name": "Upright Row",
    "pattern": "vertical pull",
-   "sketch": "generic",
+   "sketch": "shrug:upright",
    "primary": [
     "Shoulders",
     "Traps"
@@ -1374,7 +1374,7 @@
    "id": "hammer-curl",
    "name": "Hammer Curl",
    "pattern": "curl",
-   "sketch": "curl",
+   "sketch": "curl:hammer",
    "primary": [
     "Biceps"
    ],
@@ -1598,7 +1598,7 @@
    "id": "overhead-cable-extension",
    "name": "Overhead Cable Extension",
    "pattern": "triceps extension",
-   "sketch": "triceps",
+   "sketch": "triceps:overhead",
    "primary": [
     "Triceps"
    ],
@@ -1618,7 +1618,7 @@
    "id": "overhead-dumbbell-extension",
    "name": "Overhead Dumbbell Extension",
    "pattern": "triceps extension",
-   "sketch": "triceps",
+   "sketch": "triceps:overhead",
    "primary": [
     "Triceps"
    ],
@@ -1638,7 +1638,7 @@
    "id": "skull-crusher",
    "name": "Skull Crusher",
    "pattern": "triceps extension",
-   "sketch": "triceps",
+   "sketch": "triceps:lying",
    "primary": [
     "Triceps"
    ],
@@ -1659,7 +1659,7 @@
    "id": "dumbbell-skull-crusher",
    "name": "Dumbbell Skull Crusher",
    "pattern": "triceps extension",
-   "sketch": "triceps",
+   "sketch": "triceps:lying",
    "primary": [
     "Triceps"
    ],
@@ -1680,7 +1680,7 @@
    "id": "jm-press",
    "name": "JM Press",
    "pattern": "triceps extension",
-   "sketch": "bench",
+   "sketch": "triceps:lying",
    "primary": [
     "Triceps"
    ],
@@ -1703,7 +1703,7 @@
    "id": "triceps-kickback",
    "name": "Triceps Kickback",
    "pattern": "triceps extension",
-   "sketch": "triceps",
+   "sketch": "triceps:kickback",
    "primary": [
     "Triceps"
    ],
@@ -1723,7 +1723,7 @@
    "id": "bench-dips",
    "name": "Bench Dips",
    "pattern": "vertical push",
-   "sketch": "triceps",
+   "sketch": "triceps:dip",
    "primary": [
     "Triceps"
    ],
@@ -2730,7 +2730,7 @@
    "id": "suitcase-carry",
    "name": "Suitcase Carry",
    "pattern": "carry",
-   "sketch": "generic",
+   "sketch": "carry",
    "primary": [
     "Abs"
    ],
@@ -2752,7 +2752,7 @@
    "id": "farmer-s-carry",
    "name": "Farmer's Carry",
    "pattern": "carry",
-   "sketch": "generic",
+   "sketch": "carry",
    "primary": [
     "Traps"
    ],

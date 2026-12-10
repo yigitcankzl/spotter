@@ -2597,6 +2597,9 @@ a {
 .sk__wobble { filter: url(#ink); }
 .sk__ink { stroke: var(--ink); stroke-width: var(--sk-w); }
 .sk__torso { stroke: var(--ink); stroke-width: calc(var(--sk-w) * 1.35); }
+/* the head is filled with paper so a bar, cable or dumbbell behind it stays behind it */
+.sk__head { stroke: var(--ink); stroke-width: var(--sk-w); fill: var(--sk-bg, var(--sheet)); }
+.sk__svg--clip { overflow: hidden; }
 .sk__far { stroke: var(--ink-3); stroke-width: var(--sk-w); opacity: 0.55; }
 .sk__kit { stroke: var(--ink-2); stroke-width: calc(var(--sk-w) * 0.62); }
 .sk__floor { stroke: var(--ink-3); stroke-width: calc(var(--sk-w) * 0.45); opacity: 0.55; }

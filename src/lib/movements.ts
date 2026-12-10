@@ -5,7 +5,7 @@
 
 export const PATTERNS = [
   "squat", "hinge", "lunge", "hip-thrust", "bench", "overhead-press", "row", "pull-up",
-  "curl", "triceps", "raise", "calf-raise", "leg-press", "knee", "core", "generic",
+  "curl", "triceps", "raise", "calf-raise", "leg-press", "knee", "core", "shrug", "carry", "generic",
 ] as const;
 export type Pattern = (typeof PATTERNS)[number];
 /** Equipment drawn at the hands: barbell plate, dumbbell, cable line, or nothing. */
@@ -61,7 +61,7 @@ function body(p: Pose, out: Shape[], tag: string): Body {
     b.knees.push(knee);
     b.ankles.push(ankle);
   }
-  out.push({ cls: "torso", line: [p.hip, shoulder, neck] }, { cls: "ink", circle: [headC, B.head] });
+  out.push({ cls: "torso", line: [p.hip, shoulder, neck] }, { cls: "head", circle: [headC, B.head] });
   for (const [i, a] of p.arms.entries()) {
     let elbow: Pt, hand: Pt;
     if (a.angles) {
@@ -75,25 +75,38 @@ function body(p: Pose, out: Shape[], tag: string): Body {
   return b;
 }
 
-/** Front view (lateral raise): both arms out to the sides. `arm` is the right arm's angle. */
-function front(hipY: number, arm: number, bendIn: number, out: Shape[]): Body {
-  const hip: Pt = [50, hipY];
-  const shoulder: Pt = [50, hipY - B.torso];
-  const neck: Pt = [50, shoulder[1] - B.neck];
+/**
+ * Front view, for lifts whose motion reads better face-on (presses overhead, curls, raises, shrugs).
+ * The right arm is given by angles or an IK target; the left arm mirrors it. `lift` raises the shoulders.
+ */
+interface FrontArm { angles?: [number, number]; hand?: Pt; bend?: number }
+function front(out: Shape[], arm: FrontArm, o: { hipY?: number; lift?: number } = {}): { hands: Pt[]; elbows: Pt[]; shoulders: Pt[]; headC: Pt } {
+  const hipY = o.hipY ?? 50, lift = o.lift ?? 0;
+  const neck: Pt = [50, hipY - B.torso - B.neck];
   const headC: Pt = [50, neck[1] - B.head];
-  const hands: Pt[] = [];
+  const shY = hipY - B.torso + 1 - lift;
+  const hands: Pt[] = [], elbows: Pt[] = [], shoulders: Pt[] = [];
   for (const s of [-1, 1]) {
     out.push({ cls: "ink", line: [[50 + 4.5 * s, hipY], [50 + 8 * s, G - 2.5], [50 + 13 * s, G]] });
-    const sh: Pt = [50 + 9.5 * s, shoulder[1] + 1];
-    const a = s > 0 ? arm : 180 - arm;
-    const el = at(sh, B.upper, a);
-    const hand = at(el, B.fore, a + (s > 0 ? bendIn : -bendIn));
+    const sh: Pt = [50 + 9.5 * s, shY];
+    const mirror = (a: number) => (s > 0 ? a : 180 - a);
+    let el: Pt, hand: Pt;
+    if (arm.angles) {
+      el = at(sh, B.upper, mirror(arm.angles[0]));
+      hand = at(el, B.fore, mirror(arm.angles[1]));
+    } else {
+      const t = arm.hand!;
+      [el, hand] = limb(sh, s > 0 ? t : [100 - t[0], t[1]], B.upper, B.fore, (arm.bend ?? 1) * s, `front arm ${s}`);
+    }
     out.push({ cls: "ink", line: [sh, el, hand] });
     hands.push(hand);
+    elbows.push(el);
+    shoulders.push(sh);
   }
-  out.push({ cls: "ink", line: [[50 - 9.5, shoulder[1] + 1], [50 + 9.5, shoulder[1] + 1]] });
-  out.push({ cls: "ink", line: [[45.5, hipY], [54.5, hipY]] }, { cls: "torso", line: [hip, shoulder, neck] }, { cls: "ink", circle: [headC, B.head] });
-  return { hip, shoulder, neck, headC, hands, elbows: [], ankles: [], knees: [] };
+  // shoulders slope up from the neck when they lift (a shrug)
+  out.push({ cls: "ink", line: [shoulders[0], [50, shY - 1.5 - lift * 0.3], shoulders[1]] });
+  out.push({ cls: "ink", line: [[45.5, hipY], [54.5, hipY]] }, { cls: "torso", line: [[50, hipY], [50, shY], neck] }, { cls: "head", circle: [headC, B.head] });
+  return { hands, elbows, shoulders, headC };
 }
 
 // ── Equipment drawn at a point (moves with the pose) ──
@@ -101,9 +114,16 @@ function front(hipY: number, arm: number, bendIn: number, out: Shape[]): Body {
 function plate(c: Pt, out: Shape[], r = PLATE) {
   out.unshift({ cls: "kit", circle: [c, r] }, { cls: "kit", circle: [c, 1.6] });
 }
-function dumbbell(c: Pt, out: Shape[], tilt = 0) {
-  const a = at(c, 4.2, tilt), b = at(c, 4.2, tilt + 180);
-  out.push({ cls: "kit", line: [a, b] }, { cls: "kit", circle: [a, 2.3] }, { cls: "kit", circle: [b, 2.3] });
+function dumbbell(c: Pt, out: Shape[], tilt = 0, size = 1) {
+  const a = at(c, 4.2 * size, tilt), b = at(c, 4.2 * size, tilt + 180);
+  out.push({ cls: "kit", line: [a, b] }, { cls: "kit", circle: [a, 2.3 * size] }, { cls: "kit", circle: [b, 2.3 * size] });
+}
+/** A barbell seen from the front: the bar through both hands, a plate edge-on at each end. */
+function frontBar(hands: Pt[], out: Shape[], h = 9) {
+  const [l, r] = hands;
+  const a = at(l, 12, ang(r, l)), b = at(r, 12, ang(l, r));
+  out.push({ cls: "kit", line: [a, b] });
+  for (const e of [a, b]) out.push({ cls: "kit", line: [add(e, -1.6, -h), add(e, 1.6, -h), add(e, 1.6, h), add(e, -1.6, h), add(e, -1.6, -h)] });
 }
 function load(kit: Kit, c: Pt, out: Shape[], opts: { r?: number; pulley?: Pt; tilt?: number } = {}) {
   if (kit === "bar") plate(c, out, opts.r);
@@ -129,7 +149,7 @@ function arrow(from: Pt, to: Pt, bow = 0): string {
   return `M${f(from)}Q${f(ctrl)} ${f(to)}M${f(h1)}L${f(to)}L${f(h2)}`;
 }
 
-interface Built { view: [number, number, number]; kit: string; frames: [Shape[], Shape[]]; arrow: string; hold?: boolean }
+interface Built { view: [number, number, number]; kit: string; frames: [Shape[], Shape[]]; arrow: string; hold?: boolean; clip?: boolean }
 type Def = (kit: Kit, variant: string) => Built;
 
 const SQUAT: Def = (kit, variant) => {
@@ -137,7 +157,7 @@ const SQUAT: Def = (kit, variant) => {
   const mid = ankle[0] + 3; // bar over mid-foot
   const fr = variant === "front", goblet = variant === "goblet" || (kit === "db" && !fr);
   // bar sits behind the shoulder joint (back squat) or on the front delts (front squat)
-  const barOff: Pt = fr ? [4, 0.5] : goblet ? [3, -1.5] : [-2, 0];
+  const barOff: Pt = fr ? [5, 2] : goblet ? [3, -1.5] : [-2, 0];
   const torsoFor = (hip: Pt, upright: number) => {
     const c = (mid - barOff[0] - hip[0]) / B.torso;
     return Math.max(-(Math.acos(Math.max(-1, Math.min(1, c))) * 180) / Math.PI, upright);
@@ -147,16 +167,18 @@ const SQUAT: Def = (kit, variant) => {
     const torso = i === 0 ? -88 : torsoFor(hip, -90);
     const sh = at(hip, B.torso, torso);
     const bar = add(sh, barOff[0], barOff[1]);
-    const arm: Arm = fr ? { angles: [torso + 95, torso + 95 + 175] } : goblet ? { angles: [torso + 170, torso - 25] } : { hand: add(bar, 1, 0), bend: -1 };
-    const b = body({ hip, torso, legs: [{ ankle }], arms: [arm] }, out, `squat ${i}`);
+    // back squat: elbows point down and back, hands on the bar beside the shoulders
+    const arm: Arm = fr ? { angles: [torso + 95, torso + 95 + 175] } : goblet ? { angles: [torso + 170, torso - 25] } : { angles: [torso + 203, torso + 13] };
+    const b = body({ hip, torso, head: fr ? torso - 14 : undefined, legs: [{ ankle }], arms: [arm] }, out, `squat ${i}`);
     if (goblet) dumbbell(add(b.hands[0], 1, -1), out, 90);
-    else if (kit !== "none") plate(bar, out, fr ? 6.5 : 9);
+    else if (kit !== "none") plate(bar, out, fr ? 5 : 7);
     return out;
   }) as [Shape[], Shape[]];
   return { view: [0, 0, 100], kit: floor(), frames, arrow: arrow([66, 70], [66, 32], -4) };
 };
 
-const HINGE: Def = (kit) => {
+const HINGE: Def = (kit, variant) => {
+  if (variant === "extension") return EXTENSION(kit, variant);
   const ankle: Pt = [40, G - 2.5];
   const mid = ankle[0] + 3;
   const y0 = kit === "db" ? G - 12 : G - PLATE; // load on the floor at the start
@@ -173,6 +195,26 @@ const HINGE: Def = (kit) => {
     return out;
   }) as [Shape[], Shape[]];
   return { view: [0, 0, 100], kit: floor(), frames, arrow: arrow([70, 82], [70, 50], -5) };
+};
+
+// Back extension: hips on the pad of a 45-degree bench, the torso rises from hanging to in line with the legs.
+const EXTENSION: Def = () => {
+  const ankle: Pt = [14, 77];
+  const legAng = -38;
+  const hip = at(ankle, B.thigh + B.shin - 0.2, legAng);
+  const frames = [96, legAng].map((t, i) => {
+    const out: Shape[] = [];
+    body({ hip, torso: t, legs: [{ ankle, toe: legAng - 75 }], arms: [{ angles: [t + 168, t + 12] }] }, out, `extension ${i}`);
+    return out;
+  }) as [Shape[], Shape[]];
+  const pad = at(hip, 4, legAng + 90);
+  const plate = at(ankle, 4, legAng + 90);
+  return {
+    view: [0, 0, 100],
+    kit: `<path class="sk__kit" d="M${f(at(pad, 7, legAng + 180))}L${f(at(pad, 5, legAng))}M${f(at(pad, 3, legAng + 180))}L${n(pad[0] - 14)} ${G}M${f(at(plate, 5, legAng - 90))}L${f(at(plate, 4, legAng + 90))}M${f(plate)}L${n(plate[0] + 4)} ${G}"/>${floor(4, 96)}`,
+    frames,
+    arrow: arrow([88, 70], [88, 34], 6),
+  };
 };
 
 const LUNGE: Def = (kit) => {
@@ -208,7 +250,8 @@ const HIP_THRUST: Def = (kit) => {
   return { view: [0, 0, 100], kit: bench(4, 30, 71), frames, arrow: arrow([56, 88], [56, 52], 4) };
 };
 
-const BENCH: Def = (kit) => {
+const BENCH: Def = (kit, variant) => {
+  if (variant === "incline") return INCLINE(kit, variant);
   const sh: Pt = [27, 67];
   const frames = ([[29, 35.5], [33, 61]] as Pt[]).map((hand, i) => {
     const out: Shape[] = [];
@@ -219,18 +262,38 @@ const BENCH: Def = (kit) => {
   return { view: [0, 0, 100], kit: bench(10, 62, 71.5), frames, arrow: arrow([12, 56], [12, 30], -4) };
 };
 
-const OVERHEAD: Def = (kit) => {
-  const ankle: Pt = [40, G - 2.5];
-  const frames = [
-    { torso: -94, arm: { angles: [68, -84] } as Arm },
-    { torso: -91, arm: { hand: [43, -9.5], bend: 1 } as Arm },
-  ].map((p, i) => {
+// Front-on: the bar starts at the collarbones under the chin and finishes locked out overhead.
+// Incline press: the back pad tilted up about 35 degrees, the bar pressed straight up over the upper chest.
+const INCLINE: Def = (kit) => {
+  const hip: Pt = [50, 70];
+  const t = -145;
+  const sh = at(hip, B.torso, t);
+  const frames = ([add(sh, 2.5, -31.5), at(at(hip, B.torso * 0.8, t), 7, t + 90)] as Pt[]).map((hand, i) => {
     const out: Shape[] = [];
-    const b = body({ hip: [42, 47.8], torso: p.torso, head: i ? -84 : -102, legs: [{ ankle }], arms: [p.arm] }, out, `press ${i}`);
-    load(kit, b.hands[0], out, { r: 7.5, tilt: 90 });
+    const b = body({ hip, torso: t, head: t + 25, legs: [{ ankle: [78, G - 2.5] }], arms: [{ hand, bend: -1 }] }, out, `incline ${i}`);
+    load(kit, b.hands[0], out, { r: 8, tilt: 90 });
     return out;
   }) as [Shape[], Shape[]];
-  return { view: [-10, -22, 120], kit: floor(), frames, arrow: arrow([70, 18], [70, -10], -4) };
+  const pad = (k: number) => f(at(at(hip, 4.5, t - 90), k, t));
+  return {
+    view: [0, 0, 100],
+    kit: `<path class="sk__kit" d="M${pad(-4)}L${pad(30)}M44 74H62M53 74V${G}M${pad(18)}L28 ${G}"/>${floor(10, 92)}`,
+    frames,
+    arrow: arrow([8, 44], [10, 16], -4),
+  };
+};
+
+const OVERHEAD: Def = (kit) => {
+  const frames = ([[62, -96], [-72, -86]] as [number, number][]).map((angles, i) => {
+    const out: Shape[] = [];
+    const b = front(out, { angles });
+    if (kit === "db") for (const h of b.hands) dumbbell(h, out, 0, 1.25);
+    else if (kit === "bar") frontBar(b.hands, out, 8);
+    else out.push({ cls: "kit", line: [add(b.hands[0], -4, 0), add(b.hands[0], 4, 0)] }, { cls: "kit", line: [add(b.hands[1], -4, 0), add(b.hands[1], 4, 0)] });
+    void i;
+    return out;
+  }) as [Shape[], Shape[]];
+  return { view: [-10, -24, 120], kit: floor(), frames, arrow: arrow([98, 30], [98, -6], -4) };
 };
 
 const ROW: Def = (kit, variant) => {
@@ -239,10 +302,12 @@ const ROW: Def = (kit, variant) => {
   const sh: Pt = [45.5, 46];
   const t = -32;
   const hip = at(sh, B.torso, t + 180);
-  const frames = ([[45, 78.5], [40, 59.5]] as Pt[]).map((hand, i) => {
+  // at the top the bar is just under the torso: 60% of the way up it, one plate radius below
+  const top = at(at(hip, B.torso * 0.6, t), 8, t + 90);
+  const frames = ([[45, 78.5], top] as Pt[]).map((hand, i) => {
     const out: Shape[] = [];
     const b = body({ hip, torso: t, head: t - 10, legs: [{ ankle }], arms: [{ hand, bend: 1 }] }, out, `row ${i}`);
-    load(kit, b.hands[0], out, { r: 8.5, tilt: 90 });
+    load(kit, b.hands[0], out, { r: 6.5, tilt: 90 });
     return out;
   }) as [Shape[], Shape[]];
   return { view: [0, 0, 100], kit: floor(), frames, arrow: arrow([66, 80], [62, 56], 4) };
@@ -297,58 +362,117 @@ const PULLDOWN: Def = () => {
   };
 };
 
-const CURL: Def = (kit) => {
-  const frames = [72, -58].map((fore, i) => {
+// Front-on: elbows pinned at the sides, the forearms fold up (the flexed-arm shape reads at any size).
+// Hammer curls hold the dumbbells upright (neutral grip).
+const CURL: Def = (kit, variant) => {
+  const frames = ([[84, 82], [76, -58]] as [number, number][]).map((angles) => {
     const out: Shape[] = [];
-    const b = body({ hip: [42, 47.8], torso: -90, legs: [{ ankle: [41, G - 2.5] }], arms: [{ angles: [80, fore] }] }, out, `curl ${i}`);
-    if (kit === "cable") load("cable", b.hands[0], out, { pulley: [72, 86] });
-    else if (kit === "bar") plate(b.hands[0], out, 7);
-    else dumbbell(b.hands[0], out, 90);
+    const b = front(out, { angles });
+    if (kit === "bar") frontBar(b.hands, out, 6);
+    else if (kit === "cable") {
+      out.unshift({ cls: "cable", line: [[50, G - 1], b.hands[0]] }, { cls: "cable", line: [[50, G - 1], b.hands[1]] });
+      out.push({ cls: "kit", line: [add(b.hands[0], -4, 0), add(b.hands[1], 4, 0)] });
+    } else for (const h of b.hands) dumbbell(h, out, variant === "hammer" ? 90 : 0, 1.3);
     return out;
   }) as [Shape[], Shape[]];
-  const pul = kit === "cable" ? pulley([72, 86]) : "";
-  return { view: [0, 0, 100], kit: floor() + pul, frames, arrow: arrow([70, 58], [66, 26], 9) };
+  return { view: [0, 0, 100], kit: floor() + (kit === "cable" ? pulley([50, G - 1]) : ""), frames, arrow: arrow([94, 66], [88, 34], 8) };
 };
 
-const TRICEPS: Def = (kit) => {
-  const pul: Pt = [64, 2];
-  const cable = kit === "cable";
-  const frames = [-35, 86].map((fore, i) => {
+const TRICEPS: Def = (kit, variant) => {
+  if (variant === "dip") return DIP(kit, variant);
+  if (variant === "lying") return SKULL(kit, variant);
+  if (variant === "kickback") return KICKBACK(kit, variant);
+  const overhead = variant === "overhead";
+  // front-on: pushdown (elbows at the sides, hands from chest to thighs) or overhead extension
+  const poses: [number, number][] = overhead ? [[-78, 122], [-80, -92]] : [[88, -62], [92, 90]];
+  const pul: Pt = [50, overhead ? G - 1 : -6];
+  const frames = poses.map((angles) => {
     const out: Shape[] = [];
-    const b = body({ hip: [41, 47.8], torso: -84, head: -80, legs: [{ ankle: [40, G - 2.5] }], arms: [{ angles: [96, fore] }] }, out, `triceps ${i}`);
-    if (cable) load("cable", b.hands[0], out, { pulley: pul });
-    else if (kit === "bar") plate(b.hands[0], out, 6);
-    else if (kit === "db") dumbbell(b.hands[0], out, 90);
+    const b = front(out, { angles });
+    const mid: Pt = [(b.hands[0][0] + b.hands[1][0]) / 2, (b.hands[0][1] + b.hands[1][1]) / 2];
+    if (kit === "cable") for (const h of b.hands) out.unshift({ cls: "cable", line: [pul, h] });
+    if (overhead && kit !== "cable") {
+      const db: Shape[] = [];
+      dumbbell(mid, db, 90, 1.3);
+      out.unshift(...db); // behind the head at the start
+    }
+    else if (kit === "bar") frontBar(b.hands, out, 5);
+    else out.push({ cls: "kit", line: [add(b.hands[0], -3, 0), add(b.hands[1], 3, 0)] });
     return out;
   }) as [Shape[], Shape[]];
-  return { view: [0, 0, 100], kit: floor() + (cable ? pulley(pul) : ""), frames, arrow: arrow([68, 32], [64, 64], -8) };
+  return {
+    view: overhead ? [-10, -24, 120] : [0, -8, 108],
+    kit: floor() + (kit === "cable" ? pulley(pul) : ""),
+    frames,
+    arrow: overhead ? arrow([96, 22], [96, -6], -4) : arrow([94, 30], [94, 62], 4),
+  };
+};
+
+// Dips: hands on parallel bars, the body sinks until the elbows bend back, then presses up.
+const DIP: Def = () => {
+  const hand: Pt = [48, 52];
+  const frames = ([[[46.5, 20.5], -82], [[51, 35], -66]] as [Pt, number][]).map(([sh, t], i) => {
+    const out: Shape[] = [];
+    const hip = at(sh, B.torso, t + 180);
+    body({ hip, torso: t, legs: [{ ankle: add(hip, -13, 27), toe: 60 }], arms: [{ hand, bend: -1 }] }, out, `dip ${i}`);
+    return out;
+  }) as [Shape[], Shape[]];
+  return { view: [0, 0, 100], kit: `<path class="sk__kit" d="M30 52H66M62 52V${G}"/>${floor(20, 86)}`, frames, arrow: arrow([80, 58], [80, 28], -4) };
+};
+
+// Skull crusher: lying on a bench, upper arms still, the forearms lower the weight to the forehead.
+const SKULL: Def = (kit) => {
+  const sh: Pt = [27, 67];
+  const frames = [-90, -150].map((fore, i) => {
+    const out: Shape[] = [];
+    const b = body({ hip: at(sh, B.torso, 0), torso: 180, head: 200, legs: [{ ankle: [78, G - 2.5] }], arms: [{ angles: [-80, fore] }] }, out, `skull ${i}`);
+    if (kit === "db") dumbbell(b.hands[0], out, 90, 1.2);
+    else plate(b.hands[0], out, 6);
+    return out;
+  }) as [Shape[], Shape[]];
+  return { view: [0, 0, 100], kit: bench(10, 62, 71.5), frames, arrow: arrow([6, 40], [24, 18], -6) };
+};
+
+// Kickback: bent over, upper arm along the body, the forearm swings back until the arm is straight.
+const KICKBACK: Def = () => {
+  const ankle: Pt = [40, G - 2.5];
+  const t = -20;
+  const sh: Pt = [52, 48];
+  const hip = at(sh, B.torso, t + 180);
+  const frames = [95, 165].map((fore, i) => {
+    const out: Shape[] = [];
+    const b = body({ hip, torso: t, head: t - 5, legs: [{ ankle }], arms: [{ angles: [165, fore] }] }, out, `kickback ${i}`);
+    dumbbell(b.hands[0], out, 90, 1.2);
+    return out;
+  }) as [Shape[], Shape[]];
+  return { view: [0, 0, 100], kit: floor(), frames, arrow: arrow([30, 74], [8, 56], -6) };
 };
 
 const RAISE: Def = (kit) => {
-  const frames = [[80, 6], [-4, 6]].map(([a, bend], i) => {
+  const frames = ([[80, 86], [-4, 2]] as [number, number][]).map((angles) => {
     const out: Shape[] = [];
-    const b = front(50, a, bend, out);
+    const b = front(out, { angles });
     for (const h of b.hands) {
       if (kit === "cable") out.push({ cls: "kit", line: [add(h, -2, 0), add(h, 2, 0)] });
-      else dumbbell(h, out, 90);
+      else dumbbell(h, out, 90, 1.2);
     }
-    void i;
     return out;
   }) as [Shape[], Shape[]];
-  return { view: [0, 0, 100], kit: floor(), frames, arrow: arrow([76, 62], [92, 34], 8) };
+  return { view: [0, 0, 100], kit: floor(), frames, arrow: arrow([78, 64], [94, 36], 8) };
 };
 
+// Calf raise, drawn close up: the step, the foot and the heel rising, the rest of the lifter above.
 const CALF: Def = (kit) => {
   const toe: Pt = [56, 84];
-  const frames = [-24, 50].map((footAng, i) => {
+  const frames = [-28, 52].map((footAng, i) => {
     const out: Shape[] = [];
     const ankle = at(toe, B.foot, footAng + 180);
     const hip = add(ankle, 0.5, -41.8);
-    const b = body({ hip, torso: -90, legs: [{ ankle, toe: footAng }], arms: [{ angles: [93, 91] }] }, out, `calf ${i}`);
-    if (kit === "db") dumbbell(b.hands[0], out, 90);
+    const b = body({ hip, torso: -90, legs: [{ ankle, toe: footAng }], arms: [{ angles: [88, 90] }] }, out, `calf ${i}`);
+    if (kit === "db") dumbbell(b.hands[0], out, 0, 1.3);
     return out;
   }) as [Shape[], Shape[]];
-  return { view: [0, 0, 100], kit: `<path class="sk__kit" d="M50 ${G}V84H72V${G}"/>${floor(14, 86)}`, frames, arrow: arrow([30, 86], [30, 62], -4) };
+  return { view: [20, 30, 66], clip: true, kit: `<path class="sk__kit" d="M50 ${G}V84H74V${G}"/>${floor(18, 86)}`, frames, arrow: arrow([34, 88], [34, 66], -4) };
 };
 
 const LEG_PRESS: Def = () => {
@@ -424,6 +548,36 @@ const CORE: Def = (_kit, variant) => {
 };
 
 // Generic: a lifter holding a weight in each hand, with a small shrug.
+// Shrug (front-on): bar at the hips, the shoulders rise toward the ears. Upright row: elbows lead the bar up to the chest.
+const SHRUG: Def = (kit, variant) => {
+  const upright = variant === "upright";
+  const frames = [0, 1].map((i) => {
+    const out: Shape[] = [];
+    const b = upright
+      ? front(out, i ? { hand: [57, 31], bend: -1 } : { angles: [86, 88] })
+      : front(out, { angles: [88, 90] }, { lift: i ? 6 : 0 });
+    if (kit === "bar") frontBar(b.hands, out, 7);
+    else for (const h of b.hands) dumbbell(h, out, 90, 1.3);
+    return out;
+  }) as [Shape[], Shape[]];
+  const arrows = upright ? arrow([90, 64], [90, 34], -4) : arrow([30, 28], [30, 14], 0) + arrow([70, 28], [70, 14], 0);
+  return { view: [0, 0, 100], kit: floor(), frames, arrow: arrows };
+};
+
+// Farmer's carry: walking tall with a heavy weight in each hand.
+const CARRY: Def = (kit) => {
+  const hip: Pt = [44, 48];
+  const frames = ([[[55, G - 2.5], [33, G - 2.5]], [[33, G - 2.5], [55, G - 2.5]]] as Pt[][]).map(([near, far], i) => {
+    const out: Shape[] = [];
+    const b = body({ hip, torso: -90, legs: [{ ankle: far, far: true }, { ankle: near }], arms: [{ angles: [84, 88] }] }, out, `carry ${i}`);
+    if (kit === "bar") plate(b.hands[0], out, 7);
+    else dumbbell(add(b.hands[0], 0, 2), out, 0, 1.5);
+    return out;
+  }) as [Shape[], Shape[]];
+  return { view: [0, 0, 100], kit: floor(10, 90), frames, arrow: arrow([66, 40], [92, 40], -3) };
+};
+
+// Generic: a lifter holding a weight in each hand (only for lifts no pattern covers).
 const GENERIC: Def = (kit) => {
   const frames = [0, 1].map((i) => {
     const out: Shape[] = [];
@@ -438,7 +592,7 @@ const GENERIC: Def = (kit) => {
 const DEFS: Record<Pattern, Def> = {
   squat: SQUAT, hinge: HINGE, lunge: LUNGE, "hip-thrust": HIP_THRUST, bench: BENCH, "overhead-press": OVERHEAD,
   row: ROW, "pull-up": PULL_UP, curl: CURL, triceps: TRICEPS, raise: RAISE, "calf-raise": CALF,
-  "leg-press": LEG_PRESS, knee: KNEE, core: CORE, generic: GENERIC,
+  "leg-press": LEG_PRESS, knee: KNEE, core: CORE, shrug: SHRUG, carry: CARRY, generic: GENERIC,
 };
 
 // ── SVG output ──
@@ -485,14 +639,14 @@ export function sketchSvg(sketch: string | null | undefined, kit: Kit, mode: "an
   const [x, y, w] = s.view;
   const title = label ? `<title>${label.replace(/[<&"]/g, "")}</title>` : "";
   const arrow = s.arrow ? `<path class="sk__arrow${s.hold ? " sk__arrow--hold" : ""}" d="${s.arrow}"/>` : "";
-  return `<svg class="sk__svg" viewBox="${n(x)} ${n(y)} ${n(w)} ${n(w)}" role="img"${label ? ` aria-label="${label.replace(/[<&"]/g, "")}"` : ' aria-hidden="true"'}>${title}<g class="sk__wobble">${s.kit}${paths.join("")}</g>${arrow}</svg>`;
+  return `<svg class="sk__svg${s.clip ? " sk__svg--clip" : ""}" viewBox="${n(x)} ${n(y)} ${n(w)} ${n(w)}" role="img"${label ? ` aria-label="${label.replace(/[<&"]/g, "")}"` : ' aria-hidden="true"'}>${title}<g class="sk__wobble">${s.kit}${paths.join("")}</g>${arrow}</svg>`;
 }
 
 /** Self-check: every pattern and variant builds with matching frames and reachable limbs. */
 export function sketchProblems(): string[] {
   strained.length = 0;
   const problems: string[] = [];
-  const variants = ["", "front", "goblet", "seated", "pulldown", "curl", "hanging", "crunch"];
+  const variants = ["", "front", "goblet", "seated", "pulldown", "curl", "hanging", "crunch", "hammer", "overhead", "dip", "lying", "kickback", "upright", "incline", "extension"];
   for (const p of PATTERNS)
     for (const kit of ["bar", "db", "cable", "none"] as Kit[])
       for (const v of variants) {
