@@ -11,6 +11,9 @@ const obj = (properties: Record<string, unknown>, required: string[] = []) => ({
 });
 const arr = (items: unknown) => ({ type: "array", items });
 
+/** A ready-made Stat: pass it whole, e.g. Stat(hist.stats.best). */
+const STAT = s("object", "ready-made Stat {label, value, hint, tone}: pass it whole as Stat(x.stats.name)");
+
 const exerciseRef = s("string", "Exercise name as the lifter says it, e.g. 'bench', 'squat', 'Romanian Deadlift'");
 
 export const TOOL_SPECS: ToolSpec[] = [
@@ -62,6 +65,7 @@ export const TOOL_SPECS: ToolSpec[] = [
       points: arr(obj({ label: s("string"), topSet: s("string"), e1rm: s("number"), isPR: s("boolean"), deload: s("boolean") })),
       best: obj({ e1rm: s("number"), e1rmLabel: s("string"), topSet: s("string"), label: s("string") }),
       latest: obj({ e1rm: s("number"), e1rmLabel: s("string"), topSet: s("string"), label: s("string"), sets: s("string") }),
+      stats: obj({ best: STAT, latest: STAT, change: STAT, trend: STAT }),
       summary: obj({
         sessions: s("number"),
         prCount: s("number"),
@@ -89,6 +93,7 @@ export const TOOL_SPECS: ToolSpec[] = [
       volumeKg: s("number"),
       volumeLabel: s("string", "e.g. '18,450 kg'"),
       sessionsLabel: s("string", "e.g. '2 of 4'"),
+      stats: obj({ sessions: STAT, sets: STAT, volume: STAT }),
       muscles: arr(obj({ muscle: s("string"), sets: s("number"), lastWeek: s("number") })),
       days: arr(obj({ day: s("string"), trained: s("boolean"), sets: s("number"), label: s("string") })),
       compare: obj({ lastWeekSets: s("number"), lastWeekToDateSets: s("number"), setsVsSamePointPct: s("number"), volumeVsSamePointPct: s("number"), label: s("string") }),
@@ -104,6 +109,7 @@ export const TOOL_SPECS: ToolSpec[] = [
       recentCount: s("number", "records set in the last 14 days"),
       subtitle: s("string"),
       recentLabel: s("string", "e.g. '2 new in the last 2 weeks'"),
+      stats: obj({ recent: STAT, lifts: STAT }),
       records: arr(obj({ exercise: s("string"), topSet: s("string"), e1rm: s("number"), label: s("string"), recent: s("boolean") })),
     }),
   },
@@ -178,6 +184,7 @@ export const TOOL_SPECS: ToolSpec[] = [
       compareLabel: s("string", "e.g. '+6% volume vs last Lower B'"),
       prCount: s("number"),
       prLabel: s("string"),
+      stats: obj({ sets: STAT, volume: STAT, prs: STAT, minutes: STAT }),
       prs: arr(obj({ exercise: s("string"), topSet: s("string"), e1rm: s("number"), label: s("string") })),
       lifts: arr(obj({ name: s("string"), today: s("string"), last: s("string"), change: s("string") })),
     }),
@@ -194,6 +201,7 @@ export const TOOL_SPECS: ToolSpec[] = [
       volumeLabel: s("string"),
       minutesLabel: s("string"),
       compareLabel: s("string"),
+      stats: obj({ workout: STAT, sets: STAT, volume: STAT, minutes: STAT }),
       lifts: arr(obj({ name: s("string"), sets: s("string"), top: s("string") })),
     }),
   },

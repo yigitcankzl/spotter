@@ -6,11 +6,21 @@ export const PATTERNS = [
 A Query runs in the app; pass its result (or a field of it) to components. Labels and subtitles come from tool fields.
 hist = Query("exercise_history", {exercise: "bench"}, {exercise: {name: ""}, points: []})
 chart = ProgressChart(hist)
-best = Stat("Best e1RM", hist.best.e1rmLabel, hist.best.label, "pr")
+best = Stat(hist.stats.best)
+change = Stat(hist.stats.change)
 root = Screen("Bench progress", hist.subtitle, [...])`,
 
+  `### Pattern: ready-made Stats from a tool (label, value and hint come from the data)
+week = Query("weekly_volume", {}, {stats: {}, muscles: [], days: []})
+nums = StatRow([Stat(week.stats.sessions), Stat(week.stats.sets), Stat(week.stats.volume)])`,
+
+  `### Pattern: a past workout is one SessionDetail (it has its own stats and every lift)
+last = Query("session_detail", {ago: 0}, {found: false, lifts: []})
+detail = SessionDetail(last)`,
+
   `### Pattern: list over a Query result
-recs = Query("personal_records", {limit: 10}, {records: []})
+recs = Query("personal_records", {limit: 10}, {records: [], stats: {}})
+recStats = StatRow([Stat(recs.stats.recent), Stat(recs.stats.lifts)])
 list = RecordList(recs.records)
 cards = @Each(found.results, "e", ExerciseCard(e))`,
 

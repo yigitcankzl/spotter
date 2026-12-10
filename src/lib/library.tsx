@@ -30,16 +30,30 @@ import { SetLoggerView } from "../components/SetLogger";
 
 const data = z.any();
 
+type StatObject = { label?: unknown; value?: unknown; hint?: unknown; tone?: unknown };
+const isStatObject = (v: unknown): v is StatObject => !!v && typeof v === "object" && "label" in v && "value" in v;
+const str = (v: unknown) => (typeof v === "string" ? v : v == null ? null : String(v));
+
 const Stat = defineComponent({
   name: "Stat",
-  description: "One number with a label. value comes from a Query field, never typed by you.",
+  description:
+    "One number with a label. Preferred: Stat(x.stats.name) with a ready-made stat from a tool (label, value and hint all come from the tool). Otherwise Stat(label, value, hint, tone) where value is a Query field, never typed by you.",
   props: z.object({
-    label: z.string(),
-    value: z.any(),
+    label: z.any(),
+    value: z.any().optional(),
     hint: z.string().optional(),
     tone: z.enum(["default", "accent", "pr", "warn"]).optional(),
   }),
-  component: ({ props }) => <StatView label={props.label} value={props.value} hint={props.hint} tone={props.tone} />,
+  component: ({ props }) => {
+    // A tool stat object passed whole: its own label, value, hint and tone win.
+    if (isStatObject(props.label)) {
+      const o = props.label;
+      return <StatView label={str(o.label) ?? ""} value={o.value} hint={str(o.hint)} tone={str(o.tone) ?? props.tone} />;
+    }
+    // Still loading: the stat object is an empty default.
+    if (props.label && typeof props.label === "object") return <StatView label="" value={null} />;
+    return <StatView label={str(props.label) ?? ""} value={props.value} hint={props.hint} tone={props.tone} />;
+  },
 });
 
 const StatRow = defineComponent({

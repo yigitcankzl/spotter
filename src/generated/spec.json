@@ -18,8 +18,8 @@
       "description": "2-4 Stats side by side."
     },
     "Stat": {
-      "signature": "Stat(label: string, value: any, hint?: string, tone?: \"default\" | \"accent\" | \"pr\" | \"warn\")",
-      "description": "One number with a label. value comes from a Query field, never typed by you."
+      "signature": "Stat(label: any, value?: any, hint?: string, tone?: \"default\" | \"accent\" | \"pr\" | \"warn\")",
+      "description": "One number with a label. Preferred: Stat(x.stats.name) with a ready-made stat from a tool (label, value and hint all come from the tool). Otherwise Stat(label, value, hint, tone) where value is a Query field, never typed by you."
     },
     "Text": {
       "signature": "Text(content: any, tone?: \"body\" | \"muted\" | \"lead\")",
@@ -584,9 +584,7 @@
       "Stat": {
         "type": "object",
         "properties": {
-          "label": {
-            "type": "string"
-          },
+          "label": {},
           "value": {},
           "hint": {
             "type": "string"
@@ -602,11 +600,10 @@
           }
         },
         "required": [
-          "label",
-          "value"
+          "label"
         ],
         "additionalProperties": false,
-        "description": "One number with a label. value comes from a Query field, never typed by you."
+        "description": "One number with a label. Preferred: Stat(x.stats.name) with a ready-made stat from a tool (label, value and hint all come from the tool). Otherwise Stat(label, value, hint, tone) where value is a Query field, never typed by you."
       },
       "Text": {
         "type": "object",

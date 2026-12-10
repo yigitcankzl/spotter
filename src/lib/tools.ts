@@ -374,6 +374,22 @@ function exerciseHistory(args: Args) {
     best: { e1rm: best.e1rm, e1rmLabel: `${fmtKg(best.e1rm)} kg`, topSet: best.topSet, date: best.date, label: relativeDay(best.date, t) },
     heaviest: { topSet: heaviest.topSet, label: relativeDay(heaviest.date, t) },
     latest: { e1rm: last.e1rm, e1rmLabel: `${fmtKg(last.e1rm)} kg`, topSet: last.topSet, label: relativeDay(last.date, t), sets: lastSets.map(fmtSet).join(", ") },
+    // Ready-made Stats with the lift in the label, so a comparison screen can't mix them up.
+    stats: {
+      best: { label: `${exercise.name} best e1RM`, value: `${fmtKg(best.e1rm)} kg`, hint: `${best.topSet}, ${relativeDay(best.date, t)}`, tone: "pr" },
+      latest: { label: `${exercise.name} latest e1RM`, value: `${fmtKg(last.e1rm)} kg`, hint: `Top set ${last.topSet}, ${relativeDay(last.date, t)}` },
+      change: {
+        label: `${exercise.name} change`,
+        value: `${change >= 0 ? "+" : ""}${fmtKg(change)} kg`,
+        hint: `e1RM over ${Math.max(1, Math.round(daysBetween(first.date, last.date) / 7))} weeks${deloads ? ", deloads excluded" : ""}`,
+        tone: change > 0 ? "accent" : change < 0 ? "warn" : "default",
+      },
+      trend: {
+        label: `${exercise.name} trend`,
+        value: trend === "up" ? "Up" : trend === "down" ? "Down" : trend === "flat" ? "Steady" : "New",
+        hint: "Weekly best, last 2 weeks",
+      },
+    },
     summary: {
       sessions: points.length,
       prCount: points.filter((p) => p.isPR).length,
@@ -428,10 +444,19 @@ function personalRecords(args: Args) {
     recentCount,
     subtitle: records.length ? `Best estimated 1RM for your top ${records.length} lifts` : "No sets logged yet",
     recentLabel: recentCount ? `${recentCount} new in the last 2 weeks` : "None in the last 2 weeks",
+    stats: {
+      recent: { label: "New records", value: recentCount, hint: "Set in the last 2 weeks", tone: recentCount ? "pr" : "default" },
+      lifts: { label: "Lifts listed", value: records.length, hint: "One best e1RM per lift" },
+    },
   };
 }
 
 // ── weekly_volume ──
+
+function weekCompare(p: number, weeksAgo: number) {
+  const when = weeksAgo === 0 ? "last week by now" : "the week before";
+  return p === 0 ? `Same as ${when}` : `${p > 0 ? "+" : ""}${p}% vs ${when}`;
+}
 
 function weeklyVolume(args: Args) {
   const db = loadDB();
@@ -505,6 +530,12 @@ function weeklyVolume(args: Args) {
     volumeLabel: `${a.volume.toLocaleString("en-US")} kg`,
     sessionsLabel: `${thisWeek.filter((s) => s.exercises.some((e) => doneSets(e).length)).length} of ${PROGRAM.length}`,
     plannedSessions: PROGRAM.length,
+    // Ready-made Stats: each hint describes its own value.
+    stats: {
+      sessions: { label: "Workouts", value: `${thisWeek.filter((s) => s.exercises.some((e) => doneSets(e).length)).length} of ${PROGRAM.length}`, hint: weeksAgo === 0 ? "Planned this week" : "Planned that week" },
+      sets: { label: "Sets", value: `${a.sets} sets`, hint: weekCompare(weeksAgo === 0 ? pct(a.sets, c.sets) : pct(a.sets, b.sets), weeksAgo) },
+      volume: { label: "Lifted", value: `${a.volume.toLocaleString("en-US")} kg`, hint: weekCompare(weeksAgo === 0 ? pct(a.volume, c.volume) : pct(a.volume, b.volume), weeksAgo) },
+    },
     muscles,
     days,
     compare: {
@@ -515,11 +546,7 @@ function weeklyVolume(args: Args) {
       lastWeekToDateVolumeKg: c.volume,
       setsVsSamePointPct: pct(a.sets, c.sets),
       volumeVsSamePointPct: pct(a.volume, c.volume),
-      label: (() => {
-        const p = weeksAgo === 0 ? pct(a.sets, c.sets) : pct(a.sets, b.sets);
-        const when = weeksAgo === 0 ? "last week by now" : "the week before";
-        return p === 0 ? `Same as ${when}` : `${p > 0 ? "+" : ""}${p}% vs ${when}`;
-      })(),
+      label: weekCompare(weeksAgo === 0 ? pct(a.sets, c.sets) : pct(a.sets, b.sets), weeksAgo),
     },
     sessionsList: thisWeek
       .sort((x, y) => x.date.localeCompare(y.date))
@@ -725,6 +752,12 @@ function workoutSummary() {
     prs,
     prCount: prs.length,
     prLabel: prs.length ? `${prs.length} new PR${prs.length > 1 ? "s" : ""}` : "No PRs today",
+    stats: {
+      sets: { label: "Sets", value: `${sets} sets`, hint: day.name },
+      volume: { label: "Lifted", value: `${volume.toLocaleString("en-US")} kg`, hint: prevVolume ? (pct === 0 ? "Same as these lifts last time" : `${pct > 0 ? "+" : ""}${pct}% vs these lifts last ${day.name}`) : `First ${day.name}`, tone: "accent" },
+      prs: { label: "PRs today", value: prs.length, hint: prs.length ? "Best e1RM beaten" : "No best beaten today", tone: prs.length ? "pr" : "default" },
+      minutes: { label: "Time", value: `${minutes} min`, hint: session.status === "done" ? "Start to save" : "Since the first set" },
+    },
   };
 }
 
@@ -744,6 +777,9 @@ function sessionDetail(args: Args) {
   const sets = s.exercises.reduce((n, e) => n + doneSets(e).length, 0);
   const volume = sessionVolume(s);
   const minutes = s.finishedAt ? Math.round((Date.parse(s.finishedAt) - Date.parse(s.startedAt)) / 60000) : null;
+  const pv = prev ? sessionVolume(prev) : 0;
+  const pct = pv ? Math.round(((volume - pv) / pv) * 100) : 0;
+  const compare = !pv ? "" : pct === 0 ? `Same volume as the ${day.name} before` : `${pct > 0 ? "+" : ""}${pct}% volume vs the ${day.name} before`;
   return {
     found: true,
     title: day.name,
@@ -755,12 +791,13 @@ function sessionDetail(args: Args) {
     volumeKg: volume,
     volumeLabel: `${volume.toLocaleString("en-US")} kg`,
     minutesLabel: minutes ? `${minutes} min` : "",
-    compareLabel: (() => {
-      const pv = prev ? sessionVolume(prev) : 0;
-      if (!pv) return "";
-      const pct = Math.round(((volume - pv) / pv) * 100);
-      return pct === 0 ? `Same volume as the ${day.name} before` : `${pct > 0 ? "+" : ""}${pct}% volume vs the ${day.name} before`;
-    })(),
+    compareLabel: compare,
+    stats: {
+      workout: { label: "Workout", value: day.name, hint: `${weekdayName(s.date)}, ${shortDate(s.date)}` },
+      sets: { label: "Sets", value: `${sets} sets`, hint: `${s.exercises.filter((e) => doneSets(e).length).length} lifts` },
+      volume: { label: "Lifted", value: `${volume.toLocaleString("en-US")} kg`, hint: compare || "First of its kind", tone: "accent" },
+      minutes: { label: "Time", value: minutes ? `${minutes} min` : "–", hint: minutes ? "Start to save" : "Not timed" },
+    },
     lifts: s.exercises
       .filter((e) => doneSets(e).length)
       .map((e) => {
