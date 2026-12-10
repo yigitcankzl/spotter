@@ -3,6 +3,7 @@
 import { useIsStreaming, useStateField, useTriggerAction } from "@openuidev/react-lang";
 import { useEffect, useRef, useState } from "react";
 import { PenTick, PlusIcon, SwapIcon } from "./icons";
+import { MovementSketchView } from "./MovementSketch";
 
 export interface PlanSet {
   index: number;
@@ -129,6 +130,7 @@ export function SetLoggerView({
     <section className="sl" aria-label={exercise.name}>
       <header className="sl__head">
         <div className="sl__title-row">
+          <MovementSketchView exercise={exercise.id} />
           <h3 className="sl__name">{exercise.name}</h3>
           {swappable ? (
             <button
@@ -155,8 +157,11 @@ export function SetLoggerView({
           <div className="sl__alts" role="group" aria-label={`Alternatives for ${exercise.name}`}>
             {alts.map((a) => (
               <button key={a.name} type="button" className="sl__alt" disabled={swapping} onClick={() => doSwap(a.name)}>
-                <b>{a.name}</b>
-                {a.why ? <span>{a.why}</span> : null}
+                <MovementSketchView exercise={a.name} size="xs" zoom={false} />
+                <span className="sl__alt-text">
+                  <b>{a.name}</b>
+                  {a.why ? <span>{a.why}</span> : null}
+                </span>
               </button>
             ))}
           </div>

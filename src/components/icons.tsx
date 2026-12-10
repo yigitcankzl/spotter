@@ -130,13 +130,17 @@ export const PenStar = (p: P) => (
   </svg>
 );
 
-/** SVG filters shared by the whole app. `#rough` wobbles drawn outlines (never text). */
+/** SVG filters shared by the whole app. `#rough` wobbles drawn outlines (never text), `#ink` the movement sketches. */
 export function PaperDefs() {
   return (
     <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden focusable="false">
       <filter id="rough" x="-5%" y="-5%" width="110%" height="110%">
         <feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="3" />
         <feDisplacementMap in="SourceGraphic" scale="2.6" />
+      </filter>
+      <filter id="ink" x="-10%" y="-10%" width="120%" height="120%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.07" numOctaves="2" seed="5" />
+        <feDisplacementMap in="SourceGraphic" scale="1.5" />
       </filter>
       <filter id="pencil" x="-2%" y="-10%" width="104%" height="120%">
         <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="2" seed="8" />

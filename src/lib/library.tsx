@@ -24,6 +24,7 @@ import {
   WorkoutProgressView,
   WorkoutSummaryView,
 } from "../components/blocks";
+import { MovementSketchView } from "../components/MovementSketch";
 import { ProgressChartView } from "../components/ProgressChart";
 import { RestTimerView } from "../components/RestTimer";
 import { SetLoggerView } from "../components/SetLogger";
@@ -163,7 +164,7 @@ const SessionList = defineComponent({
 
 const RecordList = defineComponent({
   name: "RecordList",
-  description: "List of personal records with trophy icons. records = personal_records.records.",
+  description: "List of personal records, each with a small drawing of the lift. records = personal_records.records.",
   props: z.object({ records: data }),
   component: ({ props }) => <RecordListView records={props.records} />,
 });
@@ -204,6 +205,14 @@ const FormGuide = defineComponent({
   component: ({ props }) => <FormGuideView guide={props.guide} />,
 });
 
+const MovementSketch = defineComponent({
+  name: "MovementSketch",
+  description:
+    "Ink drawing of how a lift moves (start and end pose, animated). exercise = the lift's name. SetLogger, SwapList, FormGuide, RecordList and ExerciseCard already draw it, so use it only on other screens, e.g. a Columns comparison of two lifts. size: \"small\" or \"large\" (default).",
+  props: z.object({ exercise: z.string(), size: z.enum(["small", "large"]).optional() }),
+  component: ({ props }) => <MovementSketchView exercise={props.exercise} size={props.size === "small" ? "sm" : "lg"} />,
+});
+
 const blockRefs = [
   StatRow.ref,
   Stat.ref,
@@ -225,6 +234,7 @@ const blockRefs = [
   WorkoutSummary.ref,
   SessionDetail.ref,
   FormGuide.ref,
+  MovementSketch.ref,
 ] as const;
 
 const Section = defineComponent({
@@ -289,6 +299,7 @@ export const library = createLibrary({
     WorkoutSummary,
     SessionDetail,
     FormGuide,
+    MovementSketch,
   ],
   componentGroups: [
     { name: "Layout", components: ["Screen", "Columns", "Section", "StatRow", "Stat", "Text", "Note", "FollowUps", "Button"] },
@@ -303,7 +314,7 @@ export const library = createLibrary({
       name: "History & progress",
       components: ["ProgressChart", "MuscleVolume", "WeekStrip", "SessionList", "SessionDetail", "RecordList"],
     },
-    { name: "Exercises", components: ["ExerciseCard", "FormGuide"] },
+    { name: "Exercises", components: ["ExerciseCard", "FormGuide", "MovementSketch"] },
     { name: "Safety", components: ["HealthNote"] },
   ],
 });

@@ -2,15 +2,15 @@
   "root": "Screen",
   "components": {
     "Screen": {
-      "signature": "Screen(title: any, subtitle?: any, children: (Columns | Section | StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide)[])",
+      "signature": "Screen(title: any, subtitle?: any, children: (Columns | Section | StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide | MovementSketch)[])",
       "description": "The whole app screen. title is short (2-4 words), subtitle is one short line."
     },
     "Columns": {
-      "signature": "Columns(main: (Section | StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide)[], side: (Section | StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide)[])",
+      "signature": "Columns(main: (Section | StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide | MovementSketch)[], side: (Section | StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide | MovementSketch)[])",
       "description": "Two columns on a wide screen (main ~2/3, side ~1/3), stacked on a phone. Use it when a screen has one big block (chart, exercise list, table) plus stats or controls that belong beside it."
     },
     "Section": {
-      "signature": "Section(title?: string, children: (StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide)[])",
+      "signature": "Section(title?: string, children: (StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide | MovementSketch)[])",
       "description": "A titled group on the screen."
     },
     "StatRow": {
@@ -71,7 +71,7 @@
     },
     "RecordList": {
       "signature": "RecordList(records: any)",
-      "description": "List of personal records with trophy icons. records = personal_records.records."
+      "description": "List of personal records, each with a small drawing of the lift. records = personal_records.records."
     },
     "ExerciseCard": {
       "signature": "ExerciseCard(exercise: any, action?: ActionExpression, actionLabel?: string)",
@@ -92,6 +92,10 @@
     "FormGuide": {
       "signature": "FormGuide(guide: any)",
       "description": "Curated setup, steps and common mistakes for one lift, with its source. guide = the whole form_guide result."
+    },
+    "MovementSketch": {
+      "signature": "MovementSketch(exercise: string, size?: \"small\" | \"large\")",
+      "description": "Ink drawing of how a lift moves (start and end pose, animated). exercise = the lift's name. SetLogger, SwapList, FormGuide, RecordList and ExerciseCard already draw it, so use it only on other screens, e.g. a Columns comparison of two lifts. size: \"small\" or \"large\" (default)."
     }
   },
   "componentGroups": [
@@ -137,7 +141,8 @@
       "name": "Exercises",
       "components": [
         "ExerciseCard",
-        "FormGuide"
+        "FormGuide",
+        "MovementSketch"
       ]
     },
     {
@@ -219,6 +224,9 @@
       },
       "FormGuide": {
         "$ref": "#/$defs/FormGuide"
+      },
+      "MovementSketch": {
+        "$ref": "#/$defs/MovementSketch"
       }
     },
     "required": [
@@ -244,7 +252,8 @@
       "SwapList",
       "WorkoutSummary",
       "SessionDetail",
-      "FormGuide"
+      "FormGuide",
+      "MovementSketch"
     ],
     "additionalProperties": false,
     "$defs": {
@@ -322,6 +331,9 @@
                 },
                 {
                   "$ref": "#/$defs/FormGuide"
+                },
+                {
+                  "$ref": "#/$defs/MovementSketch"
                 }
               ]
             }
@@ -403,6 +415,9 @@
                 },
                 {
                   "$ref": "#/$defs/FormGuide"
+                },
+                {
+                  "$ref": "#/$defs/MovementSketch"
                 }
               ]
             }
@@ -473,6 +488,9 @@
                 },
                 {
                   "$ref": "#/$defs/FormGuide"
+                },
+                {
+                  "$ref": "#/$defs/MovementSketch"
                 }
               ]
             }
@@ -554,6 +572,9 @@
                 },
                 {
                   "$ref": "#/$defs/FormGuide"
+                },
+                {
+                  "$ref": "#/$defs/MovementSketch"
                 }
               ]
             }
@@ -858,7 +879,7 @@
           "records"
         ],
         "additionalProperties": false,
-        "description": "List of personal records with trophy icons. records = personal_records.records."
+        "description": "List of personal records, each with a small drawing of the lift. records = personal_records.records."
       },
       "ExerciseCard": {
         "type": "object",
@@ -929,6 +950,26 @@
         ],
         "additionalProperties": false,
         "description": "Curated setup, steps and common mistakes for one lift, with its source. guide = the whole form_guide result."
+      },
+      "MovementSketch": {
+        "type": "object",
+        "properties": {
+          "exercise": {
+            "type": "string"
+          },
+          "size": {
+            "type": "string",
+            "enum": [
+              "small",
+              "large"
+            ]
+          }
+        },
+        "required": [
+          "exercise"
+        ],
+        "additionalProperties": false,
+        "description": "Ink drawing of how a lift moves (start and end pose, animated). exercise = the lift's name. SetLogger, SwapList, FormGuide, RecordList and ExerciseCard already draw it, so use it only on other screens, e.g. a Columns comparison of two lifts. size: \"small\" or \"large\" (default)."
       }
     }
   }

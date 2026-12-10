@@ -2,7 +2,8 @@
 
 import { useIsStreaming, useStateField, useTriggerAction } from "@openuidev/react-lang";
 import { useState, type ReactNode } from "react";
-import { ChevronIcon, HeartPulseIcon, InfoIcon, PenCircle, PenStar, PenTick, SparkIcon, SwapIcon, TrophyIcon } from "./icons";
+import { ChevronIcon, HeartPulseIcon, InfoIcon, PenCircle, PenTick, SparkIcon, SwapIcon } from "./icons";
+import { MovementSketchView } from "./MovementSketch";
 
 const n = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
 const kgFmt = (v: number) => (v >= 10000 ? `${(v / 1000).toFixed(1)}t` : v.toLocaleString("en-US"));
@@ -311,8 +312,8 @@ export function RecordListView({ records }: { records: RecordLike[] | null | und
     <ul className="list">
       {list.map((r, i) => (
         <li key={i} className="list__item">
-          <span className={`list__icon ${r.recent ? "is-recent" : ""}`}>
-            {r.recent ? <PenStar size={22} /> : <TrophyIcon size={18} />}
+          <span className="list__sketch">
+            <MovementSketchView exercise={r.exercise} size="xs" />
           </span>
           <div className="list__main">
             <div className="list__title">
@@ -355,6 +356,7 @@ export function ExerciseCardView({ exercise, action, actionLabel }: { exercise: 
   return (
     <article className="ex">
       <div className="ex__head">
+        <MovementSketchView exercise={exercise.name} size="md" />
         <h3>{exercise.name}</h3>
         {exercise.inProgram ? <span className="tag">In your program</span> : null}
       </div>
@@ -458,6 +460,7 @@ export function SwapListView({ options, swap, onSwap }: { options: SwapOptionsLi
       <ul className="swap__list">
         {list.map((o) => (
           <li key={o.name}>
+            <MovementSketchView exercise={o.name} size="sm" />
             <div className="swap__main">
               <b>{o.name}</b>
               <span>{[o.why, o.muscles].filter(Boolean).join(" · ")}</span>
@@ -616,13 +619,16 @@ export function FormGuideView({ guide }: { guide: FormGuideLike | null | undefin
           <b>Setup</b> {guide.setup}
         </p>
       ) : null}
-      {guide.steps?.length ? (
-        <ol className="form__steps">
-          {guide.steps.map((st, i) => (
-            <li key={i}>{st}</li>
-          ))}
-        </ol>
-      ) : null}
+      <div className="form__how">
+        <MovementSketchView exercise={guide.name} size="lg" />
+        {guide.steps?.length ? (
+          <ol className="form__steps">
+            {guide.steps.map((st, i) => (
+              <li key={i}>{st}</li>
+            ))}
+          </ol>
+        ) : null}
+      </div>
       {guide.mistakes?.length ? (
         <div className="form__mistakes">
           <h4>Common mistakes</h4>
