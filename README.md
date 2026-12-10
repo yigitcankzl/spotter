@@ -6,25 +6,37 @@ Ask "What should I do today?" and you get a workout screen with a set table and 
 
 Built for the Burn The Chat buildathon (Application track).
 
-![Day 1 screens](shots/day1-sheet.jpg)
+![Day 2 screens: phone (top two rows) and desktop](shots/day2-sheet.jpg)
 
 ## How it works
 
-- **Screens, not messages.** The model writes one OpenUI Lang program per question. It streams into the main view as a full screen with `root = Screen(...)`.
+- **Screens, not messages.** The model writes one OpenUI Lang program per question. It streams into the main view as a full screen with `root = Screen(...)`. While it streams, the app renders every finished statement right away, so each `Query` runs as soon as its line is complete and the screen fills in with real data before the reply ends.
+- **The model picks the layout.** The prompt gives small patterns (bind a Query, log through a `$binding`, a Mutation behind a button, two columns) and rules for choosing a layout, not whole screens. The workout screen is the exception: it is one full example because the logging wiring must be exact. On desktop, `Columns` puts the big block (set list, chart) next to a side panel (progress, rest timer, stats); on a phone the side panel stacks on top.
+- **Small repairs.** Before rendering, the client places blocks the model wrote but never put on the screen, moves inline Queries into their own statements, and on workout screens replaces a typed title with the program day from the plan (`src/lib/program-text.ts`, checked by `node scripts/check-text.ts`).
 - **Live data, no invented numbers.** Programs read data with `Query("get_today_plan" | "exercise_history" | "weekly_volume" | ...)` and write with `Mutation("log_set", {set: $set})`. Tools are a client-side `toolProvider` over the local log (`src/lib/tools.ts`).
 - **Logging sets.** `SetLogger` writes the checked set into the `$set` binding and runs `Action([@Run(logSet), @Run(plan)])`, so the set is saved through the `log_set` mutation and the plan query refetches. The `log_set` tool emits an event that starts the `RestTimer`.
 - **Pinned screens.** Pin saves the program text. Opening a pin renders it again with no model call; its queries read your current data.
-- **Edits.** With a screen open, the input bar sends the current program and the model replies in edit mode; the patch is merged with `mergeStatements`.
-- **Health line.** Any mention of pain or injury adds a fixed `HealthNote` ("If pain persists, see a professional"). Spotter doesn't diagnose.
+- **Edit or new screen.** With a screen open, a wording heuristic decides: "make it shorter", "swap squats", "show 8 weeks instead" edit the screen; questions ("what did I do last time?") open a new one. The input bar shows which it will do. For an edit the server forwards only the statements that differ from the current screen (the model often repeats unchanged lines), and the browser merges them with `mergeStatements`. The server logs how many statements the model wrote and how many it sent.
+- **Swap.** Each exercise in the workout has a Swap menu with catalog alternatives for the same primary muscles, same movement and equipment first; picking one runs the `swap_exercise` mutation (only before any set of it is logged). Typing "swap front squat" gets a screen with the same alternatives (`swap_options` + `SwapList`).
+- **Finish.** "Finish workout" opens a summary: sets, kg lifted compared with the same lifts last time, PRs hit today, and each lift against last time. Its Save button runs `finish_workout`, which ends the session.
+- **History, PRs, form.** "What did I do last time?" shows the last session lift by lift (`session_detail`). "What are my PRs?" shows the best e1RM per lift (`personal_records`). "How do I squat?" shows setup, steps and common mistakes from a short curated text set for 11 main lifts (`src/lib/form-guides.ts`), with its source line; the model doesn't write coaching text. Other lifts fall back to the wger description.
+- **Deloads.** On progress charts the line follows working sessions only; deload sessions are hollow markers on a strip under the plot, and change and trend skip them.
+- **Health line.** Any mention of pain or injury should add a fixed `HealthNote` ("If pain persists, see a professional"); the prompt requires it and it appeared in every pain test. Spotter doesn't diagnose.
+- **Demo data and starting fresh.** The first visit explains that the log is demo data, with a "Start fresh" button that empties the log. One "Demo data" control (sidebar on desktop, top bar on phones) can reset the demo or start fresh at any time.
 
-Custom components (`src/lib/library.tsx`): `Screen`, `Section`, `StatRow`/`Stat`, `Text`, `Note`, `HealthNote`, `FollowUps`, `Button`, `WorkoutProgress`, `SetLogger`, `RestTimer`, `ProgressChart`, `MuscleVolume`, `WeekStrip`, `SessionList`, `RecordList`, `ExerciseCard`. The system prompt is generated from this library (`npm run spec` writes `src/generated/spec.json`) plus tool specs, rules and three example programs (`src/lib/prompt.ts`, `src/lib/examples.ts`).
+Custom components (`src/lib/library.tsx`): `Screen`, `Columns`, `Section`, `StatRow`/`Stat`, `Text`, `Note`, `HealthNote`, `FollowUps`, `Button`, `WorkoutProgress`, `SetLogger`, `RestTimer`, `SwapList`, `WorkoutSummary`, `ProgressChart`, `MuscleVolume`, `WeekStrip`, `SessionList`, `SessionDetail`, `RecordList`, `ExerciseCard`, `FormGuide`. The system prompt is generated from this library (`npm run spec` writes `src/generated/spec.json`) plus tool specs, rules and patterns (`src/lib/prompt.ts`, `src/lib/examples.ts`).
+
+Tools: `get_today_plan` (optional `minutes` budget), `exercise_history`, `weekly_volume`, `personal_records`, `list_recent_sessions`, `session_detail`, `workout_summary`, `swap_options`, `search_exercises`, `exercise_info`, `form_guide`, and the mutations `log_set`, `swap_exercise`, `finish_workout`.
+
+A test run of 11 questions and 3 edits, with what the model got right and wrong, is in [docs/evals-day2.md](docs/evals-day2.md).
 
 ## What's real and what's demo
 
 | | |
 |---|---|
 | Training log | **Demo data.** About 8 weeks of generated history for one demo lifter ("Alex") on a 4-day upper/lower split: progressive overload with noise, a bench stall, a missed week of squats, a deload two weeks ago and a bench PR this week. Dates are relative to today. It is labelled "Demo data" in the app and can be reset. |
-| Sets you log | Real. Stored in your browser's localStorage, together with the demo history. Nothing is sent to a server. |
+| Sets you log | Real. Stored in your browser's localStorage, together with the demo history (or alone after "Start fresh"). Nothing is sent to a server. |
+| Form notes | Written for this app: general technique cues for 11 lifts, labelled as such on screen. Not personal coaching. |
 | Exercise catalog | Real. 128 common lifts from the [wger](https://wger.de) exercise database (CC-BY-SA 4.0), snapshot in `data/exercises.json`, built by `npm run catalog`. Display names, muscle groups and equipment were corrected by hand for some entries. |
 | Screens | Written live by the model for each question. |
 
@@ -46,10 +58,12 @@ npm run build && npm start
 
 The key stays on the server: the browser calls `/api/screen`, which streams the model's reply. Development was done with `qwen3-next-80b-instruct`.
 
-## Known limits (day 1)
+## Known limits
 
-- Swapping exercises (`swap_exercise`) exists as a tool but no screen uses it yet.
-- Units are kg only; one demo lifter, one program.
+- The model still labels some stats loosely (for example a "Sets" stat with a kg hint, or "Total PRs" for the number of lifts listed) and sometimes writes its own title wording. See the eval log.
+- "Make it shorter" on the workout screen produces a real patch but drops blocks instead of shortening the workout; asking "plan a 30-min workout" does shorten it.
+- The edit/new decision is a keyword heuristic.
+- Units are kg only; one program.
 
 ## Credits
 
