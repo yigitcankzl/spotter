@@ -316,9 +316,16 @@ function exerciseHistory(args: Args) {
   const first = points[0];
   const last = points.at(-1)!;
   const change = r1(last.e1rm - first.e1rm);
-  const work = points.filter((p) => !p.deload);
-  const recent = work.slice(-3).map((p) => p.e1rm);
-  const earlier = work.slice(-6, -3).map((p) => p.e1rm);
+  // Trend on each week's best e1RM (heavy and volume days differ), skipping deload weeks.
+  const weekly = new Map<string, number>();
+  for (const p of points) {
+    if (p.deload) continue;
+    const wk = isoDate(mondayOf(parseDate(p.date)));
+    weekly.set(wk, Math.max(weekly.get(wk) ?? 0, p.e1rm));
+  }
+  const byWeek = [...weekly.values()];
+  const recent = byWeek.slice(-2);
+  const earlier = byWeek.slice(-4, -2);
   const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
   const slope = avg(recent) - avg(earlier);
   const trend = !earlier.length ? "new" : slope > 1 ? "up" : slope < -1 ? "down" : "flat";
@@ -339,12 +346,12 @@ function exerciseHistory(args: Args) {
       prCount: points.filter((p) => p.isPR).length,
       changeKg: change,
       changeLabel: `${change >= 0 ? "+" : ""}${fmtKg(change)} kg`,
-      changeHint: `e1RM over ${weeks} weeks`,
+      changeHint: `e1RM over ${Math.max(1, Math.round(daysBetween(first.date, last.date) / 7))} weeks`,
       changePct: first.e1rm ? r1((change / first.e1rm) * 100) : 0,
       trend,
       trendLabel:
         trend === "up" ? "Up" : trend === "down" ? "Down" : trend === "flat" ? "Steady" : "New",
-      trendHint: "last 3 sessions vs the 3 before",
+      trendHint: "weekly best, last 2 weeks",
       daysSinceLast: daysBetween(last.date, t),
     },
   };
@@ -468,10 +475,11 @@ function weeklyVolume(args: Args) {
       lastWeekToDateVolumeKg: c.volume,
       setsVsSamePointPct: pct(a.sets, c.sets),
       volumeVsSamePointPct: pct(a.volume, c.volume),
-      label:
-        weeksAgo === 0
-          ? `vs ${c.sets} sets by this point last week`
-          : `vs ${b.sets} sets the week before`,
+      label: (() => {
+        const p = weeksAgo === 0 ? pct(a.sets, c.sets) : pct(a.sets, b.sets);
+        const when = weeksAgo === 0 ? "last week by now" : "the week before";
+        return p === 0 ? `Same as ${when}` : `${p > 0 ? "+" : ""}${p}% vs ${when}`;
+      })(),
     },
     sessionsList: thisWeek
       .sort((x, y) => x.date.localeCompare(y.date))

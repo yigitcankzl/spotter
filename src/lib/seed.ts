@@ -48,7 +48,7 @@ const RANGE: Record<string, [number, number]> = {
 
 // Hand-written bench so the story reads clearly: climb, stall, deload, PR.
 const BENCH_HEAVY = [80, 82.5, 82.5, 85, 85, 87.5, 57.5, 87.5, 90];
-const BENCH_VOLUME = [70, 70, 72.5, 72.5, 75, 75, 50, 75, 77.5];
+const BENCH_VOLUME = [72.5, 75, 75, 77.5, 77.5, 80, 52.5, 80, 82.5];
 
 const DUMBBELL = new Set(["lateral-raise", "incline-dumbbell-press", "bulgarian-split-squat"]);
 
@@ -110,7 +110,7 @@ function buildSession(day: ProgramDay, week: number, date: Date, rand: () => num
       const heavy = plan.reps <= 6;
       // Fatigue: later sets on heavy lifts sometimes come up a rep short.
       if (!deload && s >= setCount - 2 && rand() < (heavy ? 0.3 : 0.18)) reps -= 1;
-      if (!deload && s === 0 && rand() < 0.12) reps += 1;
+      if (!deload && s === 0 && rand() < 0.12 && plan.exerciseId !== "bench-press") reps += 1;
       // The bench stall: week 5 heavy day missed reps at 87.5.
       if (plan.exerciseId === "bench-press" && day.key === "upper-a" && week === 5 && s >= 2) {
         reps = s === 2 ? 4 : 3;
