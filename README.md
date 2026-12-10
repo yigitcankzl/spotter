@@ -6,13 +6,26 @@ Ask "What should I do today?" and you get a workout screen with a set table and 
 
 Built for the Burn The Chat buildathon (Application track).
 
-![Day 2 screens: phone (top two rows) and desktop](shots/day2-sheet.jpg)
+![Day 3 screens: phone (top two rows) and desktop](shots/day3-sheet.jpg)
+
+## The look: a training notebook
+
+Lifters have always logged sets in paper notebooks, so Spotter looks like one that answers back: dotted paper, navy ink, hand-drawn outlines, a red pen for records and warnings.
+
+- **Numbers stay clean.** Headings, labels and notes are handwritten (Kalam), but every number is set in Atkinson Hyperlegible Next with tabular figures. Kalam is loaded without its digits, so even a number inside a handwritten label ("Bench Press best e1RM", "+2.5 kg: you hit every rep") falls back to the legible face.
+- **Logging like paper.** kg and reps sit on fill-in lines in a ruled table; a done set gets a pen tick and a highlighter stroke.
+- **The rest timer is a sticky note.** It floats above the input on phones and sits in the side panel on desktop.
+- **Records get circled.** A PR value and the latest PR on a chart get a red pen loop; new records in the list get a star.
+- **Charts are pencil on graph paper.** The graph-paper cells line up with the labelled values.
+
+Fonts are self-hosted (Kalam, SIL OFL, in `src/app/fonts/`; Atkinson Hyperlegible Next, SIL OFL, bundled at build time by `next/font`). Text contrast is WCAG AA or better; the outlines are wobbled by one SVG filter, never the text. Before and after: [shots/day3-before-after.jpg](shots/day3-before-after.jpg).
 
 ## How it works
 
 - **Screens, not messages.** The model writes one OpenUI Lang program per question. It streams into the main view as a full screen with `root = Screen(...)`. While it streams, the app renders every finished statement right away, so each `Query` runs as soon as its line is complete and the screen fills in with real data before the reply ends.
-- **The model picks the layout.** The prompt gives small patterns (bind a Query, log through a `$binding`, a Mutation behind a button, two columns) and rules for choosing a layout, not whole screens. The workout screen is the exception: it is one full example because the logging wiring must be exact. On desktop, `Columns` puts the big block (set list, chart) next to a side panel (progress, rest timer, stats); on a phone the side panel stacks on top.
-- **Small repairs.** Before rendering, the client places blocks the model wrote but never put on the screen, moves inline Queries into their own statements, and on workout screens replaces a typed title with the program day from the plan (`src/lib/program-text.ts`, checked by `node scripts/check-text.ts`).
+- **The model picks the layout.** The prompt gives small patterns (bind a Query, log through a `$binding`, a Mutation behind a button, two columns) and rules for choosing a layout, not whole screens. The workout screen is the exception: it is one full example because the logging wiring must be exact. On desktop, `Columns` puts the big block (set list, chart) next to a side panel (progress, rest timer, stats); on a phone the side panel comes after the big block, so Finish sits below the exercises.
+- **Small repairs.** Before rendering, the client places blocks the model wrote but never put on the screen, moves inline Queries into their own statements, on workout screens replaces a typed title with the program day from the plan, and makes every action that runs the swap Mutation also rerun today's plan, so a swap added by an edit refreshes the list above it (`src/lib/program-text.ts`, checked by `node scripts/check-text.ts`).
+- **Ready-made stats.** Tools return stats with their own label, value and hint (`hist.stats.best` is "Back Squat best e1RM", `week.stats.sets` has a sets comparison as its hint). The model writes `Stat(hist.stats.best)` and can't mislabel them.
 - **Live data, no invented numbers.** Programs read data with `Query("get_today_plan" | "exercise_history" | "weekly_volume" | ...)` and write with `Mutation("log_set", {set: $set})`. Tools are a client-side `toolProvider` over the local log (`src/lib/tools.ts`).
 - **Logging sets.** `SetLogger` writes the checked set into the `$set` binding and runs `Action([@Run(logSet), @Run(plan)])`, so the set is saved through the `log_set` mutation and the plan query refetches. The `log_set` tool emits an event that starts the `RestTimer`.
 - **Pinned screens.** Pin saves the program text. Opening a pin renders it again with no model call; its queries read your current data.
@@ -60,11 +73,11 @@ The key stays on the server: the browser calls `/api/screen`, which streams the 
 
 ## Known limits
 
-- The model still labels some stats loosely (for example a "Sets" stat with a kg hint, or "Total PRs" for the number of lifts listed) and sometimes writes its own title wording. See the eval log.
+- The model sometimes writes its own title wording (for example "Leg day with knee pain"). Stat labels come from the tools since day 3; the day 2 eval log shows the mislabels that fixed.
 - "Make it shorter" on the workout screen produces a real patch but drops blocks instead of shortening the workout; asking "plan a 30-min workout" does shorten it.
 - The edit/new decision is a keyword heuristic.
 - Units are kg only; one program.
 
 ## Credits
 
-Exercise data: [wger](https://wger.de), CC-BY-SA 4.0. UI runtime: [OpenUI](https://github.com/thesysdev/openui).
+Exercise data: [wger](https://wger.de), CC-BY-SA 4.0. UI runtime: [OpenUI](https://github.com/thesysdev/openui). Fonts: [Kalam](https://fonts.google.com/specimen/Kalam) (Indian Type Foundry) and [Atkinson Hyperlegible Next](https://fonts.google.com/specimen/Atkinson+Hyperlegible+Next) (Braille Institute), both SIL Open Font License.
