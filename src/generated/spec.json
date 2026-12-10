@@ -1,0 +1,653 @@
+{
+  "root": "Screen",
+  "components": {
+    "Screen": {
+      "signature": "Screen(title: any, subtitle?: any, children: (Section | StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard)[])",
+      "description": "The whole app screen. title is short (2-4 words), subtitle is one short line."
+    },
+    "Section": {
+      "signature": "Section(title?: string, children: (StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard)[])",
+      "description": "A titled group on the screen."
+    },
+    "StatRow": {
+      "signature": "StatRow(stats: Stat[])",
+      "description": "2-4 Stats side by side."
+    },
+    "Stat": {
+      "signature": "Stat(label: string, value: any, hint?: string, tone?: \"default\" | \"accent\" | \"pr\" | \"warn\")",
+      "description": "One number with a label. value comes from a Query field, never typed by you."
+    },
+    "Text": {
+      "signature": "Text(content: any, tone?: \"body\" | \"muted\" | \"lead\")",
+      "description": "A short line of text. Max 2 sentences."
+    },
+    "Note": {
+      "signature": "Note(kind: \"info\" | \"tip\", title: string, body?: any)",
+      "description": "Highlighted tip or info box."
+    },
+    "HealthNote": {
+      "signature": "HealthNote()",
+      "description": "Fixed safety line: 'If pain persists, see a professional'. REQUIRED on every screen where the lifter mentions pain, injury, soreness that hurts, or a medical condition."
+    },
+    "FollowUps": {
+      "signature": "FollowUps(items: string[])",
+      "description": "2-3 short follow-up questions the lifter can tap. Each opens a new screen."
+    },
+    "Button": {
+      "signature": "Button(label: string, action: ActionExpression, variant?: \"primary\" | \"secondary\" | \"ghost\")",
+      "description": "A button that runs an action, e.g. Action([@Run(finish), @Run(plan)])."
+    },
+    "WorkoutProgress": {
+      "signature": "WorkoutProgress(plan: any)",
+      "description": "Progress ring for today's workout: sets done, time estimate, kg lifted. Pass the whole get_today_plan result."
+    },
+    "SetLogger": {
+      "signature": "SetLogger(exercise: any, logged: $binding<any>, onLog: ActionExpression)",
+      "description": "Strong/Hevy-style set table for one exercise: previous, kg, reps, check. exercise = one item of get_today_plan.exercises. logged = the $set binding. onLog = the action that saves the set and refreshes the plan."
+    },
+    "RestTimer": {
+      "signature": "RestTimer(seconds?: number)",
+      "description": "Rest countdown pinned to the bottom of the screen. Starts by itself whenever a set is logged. Put exactly one on every workout screen."
+    },
+    "ProgressChart": {
+      "signature": "ProgressChart(history: any, metric?: \"e1rm\" | \"top\")",
+      "description": "Line chart of one lift over time with PR and deload markers. history = the whole exercise_history result. metric 'e1rm' (default) or 'top' (top set weight)."
+    },
+    "MuscleVolume": {
+      "signature": "MuscleVolume(week: any, show?: \"all\" | \"trained\")",
+      "description": "Horizontal bars of hard sets per muscle group for a week, with last week as a marker and the 10-20 set range. week = the whole weekly_volume result. show 'all' (default) or 'trained'."
+    },
+    "WeekStrip": {
+      "signature": "WeekStrip(week: any)",
+      "description": "Mon-Sun strip showing which days were trained and how many sets. week = the whole weekly_volume result."
+    },
+    "SessionList": {
+      "signature": "SessionList(sessions: any)",
+      "description": "List of workouts. sessions = list_recent_sessions.sessions or weekly_volume.sessionsList."
+    },
+    "RecordList": {
+      "signature": "RecordList(records: any)",
+      "description": "List of personal records with trophy icons. records = personal_records.records."
+    },
+    "ExerciseCard": {
+      "signature": "ExerciseCard(exercise: any, action?: ActionExpression, actionLabel?: string)",
+      "description": "One exercise: muscles, equipment, how-to, the lifter's last sets. exercise = an exercise_info result or one search_exercises result. Optional button."
+    }
+  },
+  "componentGroups": [
+    {
+      "name": "Layout",
+      "components": [
+        "Screen",
+        "Section",
+        "StatRow",
+        "Stat",
+        "Text",
+        "Note",
+        "FollowUps",
+        "Button"
+      ]
+    },
+    {
+      "name": "Workout",
+      "components": [
+        "WorkoutProgress",
+        "SetLogger",
+        "RestTimer"
+      ],
+      "notes": [
+        "- A workout screen renders one SetLogger per exercise with @Each over plan.exercises, wired to a log_set Mutation through the $set binding (see the example)."
+      ]
+    },
+    {
+      "name": "Progress & volume",
+      "components": [
+        "ProgressChart",
+        "MuscleVolume",
+        "WeekStrip",
+        "SessionList",
+        "RecordList",
+        "ExerciseCard"
+      ]
+    },
+    {
+      "name": "Safety",
+      "components": [
+        "HealthNote"
+      ]
+    }
+  ],
+  "schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "Screen": {
+        "$ref": "#/$defs/Screen"
+      },
+      "Section": {
+        "$ref": "#/$defs/Section"
+      },
+      "StatRow": {
+        "$ref": "#/$defs/StatRow"
+      },
+      "Stat": {
+        "$ref": "#/$defs/Stat"
+      },
+      "Text": {
+        "$ref": "#/$defs/Text"
+      },
+      "Note": {
+        "$ref": "#/$defs/Note"
+      },
+      "HealthNote": {
+        "$ref": "#/$defs/HealthNote"
+      },
+      "FollowUps": {
+        "$ref": "#/$defs/FollowUps"
+      },
+      "Button": {
+        "$ref": "#/$defs/Button"
+      },
+      "WorkoutProgress": {
+        "$ref": "#/$defs/WorkoutProgress"
+      },
+      "SetLogger": {
+        "$ref": "#/$defs/SetLogger"
+      },
+      "RestTimer": {
+        "$ref": "#/$defs/RestTimer"
+      },
+      "ProgressChart": {
+        "$ref": "#/$defs/ProgressChart"
+      },
+      "MuscleVolume": {
+        "$ref": "#/$defs/MuscleVolume"
+      },
+      "WeekStrip": {
+        "$ref": "#/$defs/WeekStrip"
+      },
+      "SessionList": {
+        "$ref": "#/$defs/SessionList"
+      },
+      "RecordList": {
+        "$ref": "#/$defs/RecordList"
+      },
+      "ExerciseCard": {
+        "$ref": "#/$defs/ExerciseCard"
+      }
+    },
+    "required": [
+      "Screen",
+      "Section",
+      "StatRow",
+      "Stat",
+      "Text",
+      "Note",
+      "HealthNote",
+      "FollowUps",
+      "Button",
+      "WorkoutProgress",
+      "SetLogger",
+      "RestTimer",
+      "ProgressChart",
+      "MuscleVolume",
+      "WeekStrip",
+      "SessionList",
+      "RecordList",
+      "ExerciseCard"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+      "Screen": {
+        "type": "object",
+        "properties": {
+          "title": {},
+          "subtitle": {},
+          "children": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Section"
+                },
+                {
+                  "$ref": "#/$defs/StatRow"
+                },
+                {
+                  "$ref": "#/$defs/Stat"
+                },
+                {
+                  "$ref": "#/$defs/Text"
+                },
+                {
+                  "$ref": "#/$defs/Note"
+                },
+                {
+                  "$ref": "#/$defs/HealthNote"
+                },
+                {
+                  "$ref": "#/$defs/FollowUps"
+                },
+                {
+                  "$ref": "#/$defs/Button"
+                },
+                {
+                  "$ref": "#/$defs/WorkoutProgress"
+                },
+                {
+                  "$ref": "#/$defs/SetLogger"
+                },
+                {
+                  "$ref": "#/$defs/RestTimer"
+                },
+                {
+                  "$ref": "#/$defs/ProgressChart"
+                },
+                {
+                  "$ref": "#/$defs/MuscleVolume"
+                },
+                {
+                  "$ref": "#/$defs/WeekStrip"
+                },
+                {
+                  "$ref": "#/$defs/SessionList"
+                },
+                {
+                  "$ref": "#/$defs/RecordList"
+                },
+                {
+                  "$ref": "#/$defs/ExerciseCard"
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "title",
+          "children"
+        ],
+        "additionalProperties": false,
+        "description": "The whole app screen. title is short (2-4 words), subtitle is one short line."
+      },
+      "Section": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/StatRow"
+                },
+                {
+                  "$ref": "#/$defs/Stat"
+                },
+                {
+                  "$ref": "#/$defs/Text"
+                },
+                {
+                  "$ref": "#/$defs/Note"
+                },
+                {
+                  "$ref": "#/$defs/HealthNote"
+                },
+                {
+                  "$ref": "#/$defs/FollowUps"
+                },
+                {
+                  "$ref": "#/$defs/Button"
+                },
+                {
+                  "$ref": "#/$defs/WorkoutProgress"
+                },
+                {
+                  "$ref": "#/$defs/SetLogger"
+                },
+                {
+                  "$ref": "#/$defs/RestTimer"
+                },
+                {
+                  "$ref": "#/$defs/ProgressChart"
+                },
+                {
+                  "$ref": "#/$defs/MuscleVolume"
+                },
+                {
+                  "$ref": "#/$defs/WeekStrip"
+                },
+                {
+                  "$ref": "#/$defs/SessionList"
+                },
+                {
+                  "$ref": "#/$defs/RecordList"
+                },
+                {
+                  "$ref": "#/$defs/ExerciseCard"
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "children"
+        ],
+        "additionalProperties": false,
+        "description": "A titled group on the screen."
+      },
+      "StatRow": {
+        "type": "object",
+        "properties": {
+          "stats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Stat"
+            }
+          }
+        },
+        "required": [
+          "stats"
+        ],
+        "additionalProperties": false,
+        "description": "2-4 Stats side by side."
+      },
+      "Stat": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {},
+          "hint": {
+            "type": "string"
+          },
+          "tone": {
+            "type": "string",
+            "enum": [
+              "default",
+              "accent",
+              "pr",
+              "warn"
+            ]
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "additionalProperties": false,
+        "description": "One number with a label. value comes from a Query field, never typed by you."
+      },
+      "Text": {
+        "type": "object",
+        "properties": {
+          "content": {},
+          "tone": {
+            "type": "string",
+            "enum": [
+              "body",
+              "muted",
+              "lead"
+            ]
+          }
+        },
+        "required": [
+          "content"
+        ],
+        "additionalProperties": false,
+        "description": "A short line of text. Max 2 sentences."
+      },
+      "Note": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "info",
+              "tip"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {}
+        },
+        "required": [
+          "kind",
+          "title"
+        ],
+        "additionalProperties": false,
+        "description": "Highlighted tip or info box."
+      },
+      "HealthNote": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "description": "Fixed safety line: 'If pain persists, see a professional'. REQUIRED on every screen where the lifter mentions pain, injury, soreness that hurts, or a medical condition."
+      },
+      "FollowUps": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "description": "2-3 short follow-up questions the lifter can tap. Each opens a new screen."
+      },
+      "Button": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "action": {
+            "$ref": "#/$defs/ActionExpression"
+          },
+          "variant": {
+            "type": "string",
+            "enum": [
+              "primary",
+              "secondary",
+              "ghost"
+            ]
+          }
+        },
+        "required": [
+          "label",
+          "action"
+        ],
+        "additionalProperties": false,
+        "description": "A button that runs an action, e.g. Action([@Run(finish), @Run(plan)])."
+      },
+      "ActionExpression": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "open_url"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "url"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "continue_conversation"
+              },
+              "context": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "params": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "WorkoutProgress": {
+        "type": "object",
+        "properties": {
+          "plan": {}
+        },
+        "required": [
+          "plan"
+        ],
+        "additionalProperties": false,
+        "description": "Progress ring for today's workout: sets done, time estimate, kg lifted. Pass the whole get_today_plan result."
+      },
+      "SetLogger": {
+        "type": "object",
+        "properties": {
+          "exercise": {},
+          "logged": {},
+          "onLog": {
+            "$ref": "#/$defs/ActionExpression"
+          }
+        },
+        "required": [
+          "exercise",
+          "logged",
+          "onLog"
+        ],
+        "additionalProperties": false,
+        "description": "Strong/Hevy-style set table for one exercise: previous, kg, reps, check. exercise = one item of get_today_plan.exercises. logged = the $set binding. onLog = the action that saves the set and refreshes the plan."
+      },
+      "RestTimer": {
+        "type": "object",
+        "properties": {
+          "seconds": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Rest countdown pinned to the bottom of the screen. Starts by itself whenever a set is logged. Put exactly one on every workout screen."
+      },
+      "ProgressChart": {
+        "type": "object",
+        "properties": {
+          "history": {},
+          "metric": {
+            "type": "string",
+            "enum": [
+              "e1rm",
+              "top"
+            ]
+          }
+        },
+        "required": [
+          "history"
+        ],
+        "additionalProperties": false,
+        "description": "Line chart of one lift over time with PR and deload markers. history = the whole exercise_history result. metric 'e1rm' (default) or 'top' (top set weight)."
+      },
+      "MuscleVolume": {
+        "type": "object",
+        "properties": {
+          "week": {},
+          "show": {
+            "type": "string",
+            "enum": [
+              "all",
+              "trained"
+            ]
+          }
+        },
+        "required": [
+          "week"
+        ],
+        "additionalProperties": false,
+        "description": "Horizontal bars of hard sets per muscle group for a week, with last week as a marker and the 10-20 set range. week = the whole weekly_volume result. show 'all' (default) or 'trained'."
+      },
+      "WeekStrip": {
+        "type": "object",
+        "properties": {
+          "week": {}
+        },
+        "required": [
+          "week"
+        ],
+        "additionalProperties": false,
+        "description": "Mon-Sun strip showing which days were trained and how many sets. week = the whole weekly_volume result."
+      },
+      "SessionList": {
+        "type": "object",
+        "properties": {
+          "sessions": {}
+        },
+        "required": [
+          "sessions"
+        ],
+        "additionalProperties": false,
+        "description": "List of workouts. sessions = list_recent_sessions.sessions or weekly_volume.sessionsList."
+      },
+      "RecordList": {
+        "type": "object",
+        "properties": {
+          "records": {}
+        },
+        "required": [
+          "records"
+        ],
+        "additionalProperties": false,
+        "description": "List of personal records with trophy icons. records = personal_records.records."
+      },
+      "ExerciseCard": {
+        "type": "object",
+        "properties": {
+          "exercise": {},
+          "action": {
+            "$ref": "#/$defs/ActionExpression"
+          },
+          "actionLabel": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "exercise"
+        ],
+        "additionalProperties": false,
+        "description": "One exercise: muscles, equipment, how-to, the lifter's last sets. exercise = an exercise_info result or one search_exercises result. Optional button."
+      }
+    }
+  }
+}
