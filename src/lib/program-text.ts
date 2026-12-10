@@ -208,5 +208,22 @@ export function refreshPlanAfterSwap(program: string): string {
   return out;
 }
 
+/** Tools whose result carries a screenTitle. */
+const TITLED_TOOLS = ["exercise_history", "weekly_volume", "personal_records", "session_detail", "workout_summary", "search_exercises", "swap_options", "form_guide"];
+
+/**
+ * The title is data when one tool answers the screen: a literal title the model typed is replaced
+ * with that Query's screenTitle ("Quads without squats or lunges", "Finish Lower B"). A screen
+ * that combines several titled Queries (a comparison) keeps the model's wording.
+ */
+export function useToolTitle(program: string): string {
+  const titled = [...program.matchAll(/^\s*(\w+)\s*=\s*Query\("([\w_]+)"/gm)].filter(([, , tool]) => TITLED_TOOLS.includes(tool));
+  if (titled.length !== 1 || /Query\("get_today_plan"/.test(program)) return program;
+  const q = titled[0][1];
+  // A typed title, or the tool's program-day field (last.title is "Upper B", not a screen title).
+  return program.replace(new RegExp(`^(\\s*root\\s*=\\s*Screen\\()\\s*(?:"(?:[^"\\\\]|\\\\.)*"|${q}\\.title\\b)`, "m"), `$1${q}.screenTitle`);
+}
+
 /** Small structural repairs applied to every model reply before rendering. */
-export const repairProgram = (program: string) => refreshPlanAfterSwap(adoptOrphans(fixPlanTitle(hoistQueries(program))));
+export const repairProgram = (program: string) =>
+  refreshPlanAfterSwap(adoptOrphans(useToolTitle(fixPlanTitle(hoistQueries(program)))));

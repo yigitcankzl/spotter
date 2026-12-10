@@ -14,6 +14,8 @@ const arr = (items: unknown) => ({ type: "array", items });
 /** A ready-made Stat: pass it whole, e.g. Stat(hist.stats.best). */
 const STAT = s("object", "ready-made Stat {label, value, hint, tone}: pass it whole as Stat(x.stats.name)");
 
+const SCREEN_TITLE = s("string", "title for the whole screen: Screen(x.screenTitle, ...)");
+
 const exerciseRef = s("string", "Exercise name as the lifter says it, e.g. 'bench', 'squat', 'Romanian Deadlift'");
 
 export const TOOL_SPECS: ToolSpec[] = [
@@ -58,6 +60,7 @@ export const TOOL_SPECS: ToolSpec[] = [
       "One lift over time: top set and estimated 1RM (e1RM) per session, PR flags, trend. Deload weeks are flagged and left out of change, trend and latest. Pass the whole result to ProgressChart. Use subtitle or rangeLabel for the dates the data really covers.",
     inputSchema: obj({ exercise: exerciseRef, weeks: s("number", "how far back, default 12") }, ["exercise"]),
     outputSchema: obj({
+      screenTitle: SCREEN_TITLE,
       found: s("boolean"),
       exercise: obj({ id: s("string"), name: s("string"), muscles: s("string") }),
       subtitle: s("string", "e.g. 'Back Squat · 14 sessions, Oct 16 – Dec 8'"),
@@ -85,6 +88,7 @@ export const TOOL_SPECS: ToolSpec[] = [
       "Training volume for one calendar week (Mon-Sun): sessions, sets, kg lifted, hard sets per muscle group, which days were trained, and a fair comparison with the same point last week. Pass the whole result to MuscleVolume and WeekStrip.",
     inputSchema: obj({ weeks_ago: s("number", "0 = this week (default), 1 = last week") }),
     outputSchema: obj({
+      screenTitle: SCREEN_TITLE,
       label: s("string"),
       range: s("string"),
       sessions: s("number"),
@@ -105,6 +109,7 @@ export const TOOL_SPECS: ToolSpec[] = [
     description: "Best estimated 1RM per exercise, heaviest first. recent = set in the last 14 days.",
     inputSchema: obj({ limit: s("number", "default 8") }),
     outputSchema: obj({
+      screenTitle: SCREEN_TITLE,
       liftsLabel: s("string", "how many lifts are listed, e.g. '10 lifts' (each lift has one record)"),
       recentCount: s("number", "records set in the last 14 days"),
       subtitle: s("string"),
@@ -135,6 +140,7 @@ export const TOOL_SPECS: ToolSpec[] = [
       limit: s("number", "default 6"),
     }),
     outputSchema: obj({
+      screenTitle: SCREEN_TITLE,
       count: s("number"),
       results: arr(obj({ id: s("string"), name: s("string"), muscles: s("string"), equipment: s("string"), pattern: s("string"), inProgram: s("boolean") })),
     }),
@@ -159,6 +165,7 @@ export const TOOL_SPECS: ToolSpec[] = [
       "Alternatives from the catalog for one exercise: same primary muscles, same movement and equipment ranked first, excluding lifts already in today's workout. Pass options to SwapList.",
     inputSchema: obj({ exercise: exerciseRef, limit: s("number", "default 5") }, ["exercise"]),
     outputSchema: obj({
+      screenTitle: SCREEN_TITLE,
       found: s("boolean"),
       from: obj({ name: s("string"), muscles: s("string"), equipment: s("string") }),
       canSwap: s("boolean"),
@@ -173,6 +180,7 @@ export const TOOL_SPECS: ToolSpec[] = [
       "Summary of today's workout so far: sets, kg lifted, PRs hit, each lift compared with last time on the same program day, and whether it is saved. Pass the whole result to WorkoutSummary.",
     inputSchema: obj({}),
     outputSchema: obj({
+      screenTitle: SCREEN_TITLE,
       found: s("boolean"),
       status: s("string", "open | saved | empty"),
       statusLabel: s("string"),
@@ -181,7 +189,7 @@ export const TOOL_SPECS: ToolSpec[] = [
       setsLabel: s("string"),
       volumeLabel: s("string"),
       minutesLabel: s("string"),
-      compareLabel: s("string", "e.g. '+6% volume vs last Lower B'"),
+      compareLabel: s("string", "e.g. '+6% vs last Lower B'"),
       prCount: s("number"),
       prLabel: s("string"),
       stats: obj({ sets: STAT, volume: STAT, prs: STAT, minutes: STAT }),
@@ -194,6 +202,7 @@ export const TOOL_SPECS: ToolSpec[] = [
     description: "One past workout with every lift and set. ago 0 (default) = the most recent workout, which is what 'last time' or 'my last workout' means; 1 = the one before that. Pass the whole result to SessionDetail.",
     inputSchema: obj({ ago: s("number", "0 = most recent workout (default)") }),
     outputSchema: obj({
+      screenTitle: SCREEN_TITLE,
       found: s("boolean"),
       title: s("string", "program day"),
       subtitle: s("string", "date and how long ago"),
@@ -211,6 +220,7 @@ export const TOOL_SPECS: ToolSpec[] = [
       "Curated technique notes for a main lift: setup, steps and common mistakes, with the source. Pass the whole result to FormGuide. For lifts without notes, hasGuide is false and description holds the catalog how-to.",
     inputSchema: obj({ exercise: exerciseRef }, ["exercise"]),
     outputSchema: obj({
+      screenTitle: SCREEN_TITLE,
       found: s("boolean"),
       hasGuide: s("boolean"),
       name: s("string"),

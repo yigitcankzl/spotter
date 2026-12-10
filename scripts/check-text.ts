@@ -1,6 +1,6 @@
 // Self-check for the program-text helpers: `node scripts/check-text.ts`
 import assert from "node:assert/strict";
-import { adoptOrphans, refreshPlanAfterSwap, changedStatements, fixPlanTitle, hoistQueries, splitStatements, completeStatements, intentOf, statementNames } from "../src/lib/program-text.ts";
+import { adoptOrphans, refreshPlanAfterSwap, useToolTitle, changedStatements, fixPlanTitle, hoistQueries, splitStatements, completeStatements, intentOf, statementNames } from "../src/lib/program-text.ts";
 
 const edits = ["make it shorter", "swap squats", "show 8 weeks instead", "add deadlift", "can you make this shorter", "remove the chart"];
 const fresh = ["what did I do last time?", "plan a 30-min workout, I'm short on time", "compare my squat and deadlift", "what are my PRs?", "my knee hurts", "how do I squat?", "How's my bench going?"];
@@ -25,4 +25,13 @@ assert.equal(
 );
 const swapScreen = 'swapEx = Mutation("swap_exercise", {swap: $swap})\npicker = SwapList(opts, $swap, Action([@Run(swapEx)]))';
 assert.equal(refreshPlanAfterSwap(swapScreen), swapScreen);
+assert.equal(
+  useToolTitle('root = Screen("Knee-friendly legs", "Avoid squats", [a])\nopts = Query("search_exercises", {muscle: "Quads"}, {results: []})'),
+  'root = Screen(opts.screenTitle, "Avoid squats", [a])\nopts = Query("search_exercises", {muscle: "Quads"}, {results: []})',
+);
+const compare = 'root = Screen("Squat vs deadlift", null, [a])\nq1 = Query("exercise_history", {exercise: "squat"}, {})\nq2 = Query("exercise_history", {exercise: "deadlift"}, {})';
+assert.equal(useToolTitle(compare), compare);
+assert.equal(useToolTitle('root = Screen(sum.screenTitle, sum.subtitle, [c])\nsum = Query("workout_summary", {}, {})'), 'root = Screen(sum.screenTitle, sum.subtitle, [c])\nsum = Query("workout_summary", {}, {})');
+assert.equal(useToolTitle('root = Screen(last.title, last.subtitle, [d])\nlast = Query("session_detail", {ago: 0}, {})'), 'root = Screen(last.screenTitle, last.subtitle, [d])\nlast = Query("session_detail", {ago: 0}, {})');
+assert.equal(useToolTitle('root = Screen("Your \\"PRs\\"", recs.subtitle, [l])\nrecs = Query("personal_records", {}, {})'), 'root = Screen(recs.screenTitle, recs.subtitle, [l])\nrecs = Query("personal_records", {}, {})');
 console.log("program-text: ok");

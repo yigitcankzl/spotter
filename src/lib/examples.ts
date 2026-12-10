@@ -8,7 +8,7 @@ hist = Query("exercise_history", {exercise: "bench"}, {exercise: {name: ""}, poi
 chart = ProgressChart(hist)
 best = Stat(hist.stats.best)
 change = Stat(hist.stats.change)
-root = Screen("Bench progress", hist.subtitle, [...])`,
+root = Screen(hist.screenTitle, hist.subtitle, [...])`,
 
   `### Pattern: ready-made Stats from a tool (label, value and hint come from the data)
 week = Query("weekly_volume", {}, {stats: {}, muscles: [], days: []})
