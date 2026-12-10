@@ -56,10 +56,10 @@ function StatValue({ value }: { value: unknown }) {
   const m = text.match(/^([+−-]?[\d.,]+)\s(kg|sets|min|reps)$/);
   if (!m) return <>{text}</>;
   return (
-    <>
+    <span className={`stat__num ${m[1].length > 5 ? "stat__num--long" : ""}`}>
       {m[1]}
       <small className="stat__unit">{m[2]}</small>
-    </>
+    </span>
   );
 }
 

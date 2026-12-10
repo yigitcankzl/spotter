@@ -1002,7 +1002,7 @@ a {
 
 .rest {
   position: sticky;
-  bottom: calc(var(--composer-h) + 64px);
+  bottom: 88px;
   z-index: 15;
   overflow: hidden;
   border-radius: 16px;
@@ -1653,24 +1653,46 @@ a {
   font-weight: 600;
   color: var(--muted);
 }
-.rest:not(.is-running):not(.is-finished) {
-  width: fit-content;
-  margin-left: auto;
-  border-radius: 99px;
-}
-.rest:not(.is-running):not(.is-finished) .rest__body {
-  min-height: 40px;
-  padding: 6px 14px;
-  gap: 8px;
-}
-.rest:not(.is-running):not(.is-finished) .rest__label--idle {
-  font-size: 12.5px;
-}
 @media (min-width: 960px) {
   .topbar {
     display: none;
   }
   .view {
     padding-top: 28px;
+  }
+}
+.stat__num {
+  white-space: nowrap;
+}
+.stat__num--long {
+  font-size: 21px;
+}
+.stat__num--long .stat__unit {
+  font-size: 11.5px;
+}
+.mv__track {
+  background: linear-gradient(var(--surface-2), var(--surface-2)) 0 50% / 100% 4px no-repeat;
+}
+.mv__band {
+  background: rgba(255, 255, 255, 0.05);
+  border-left: 1px dashed rgba(255, 255, 255, 0.12);
+  border-right: 1px dashed rgba(255, 255, 255, 0.12);
+}
+@media (min-width: 600px) {
+  .sl {
+    padding: 18px 18px 12px;
+  }
+  .sl__row {
+    grid-template-columns: 44px minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr) 56px;
+    gap: 10px;
+  }
+  .sl__row--head span:nth-child(2) {
+    text-align: left;
+  }
+  .sl__check {
+    width: 52px;
+  }
+  .wp__stats {
+    max-width: 460px;
   }
 }

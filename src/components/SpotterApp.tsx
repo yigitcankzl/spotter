@@ -87,8 +87,9 @@ export default function SpotterApp() {
     setMounted(true);
     // Development only: render a prompt example program without calling the model.
     if (process.env.NODE_ENV !== "production") {
-      const lab = new URLSearchParams(window.location.search).get("lab");
-      const program = lab ? LAB[lab] : undefined;
+      const params = new URLSearchParams(window.location.search);
+      const lab = params.get("lab");
+      const program = lab ? (LAB[lab] ?? (lab === "raw" ? params.get("program") ?? undefined : undefined)) : undefined;
       if (program) setView({ kind: "screen", question: `[lab] ${lab}`, program, streamText: "", base: null, streaming: false, pinId: null, error: null });
     }
   }, []);
@@ -173,7 +174,7 @@ export default function SpotterApp() {
     }
     const pin: Pin = {
       id: `pin-${Date.now()}`,
-      title: screenTitle(view.program) ?? view.question.replace(/\?$/, ""),
+      title: pinTitle(view.program, view.question),
       question: view.question,
       program: view.program,
       createdAt: new Date().toISOString(),
@@ -256,7 +257,6 @@ export default function SpotterApp() {
                   <CloseIcon size={18} />
                 </button>
                 <div className="screen-bar__q" title={view.question}>
-                  {view.pinId ? <span className="pinned-tag">Pinned</span> : null}
                   {view.question}
                 </div>
                 <button
@@ -310,6 +310,7 @@ export default function SpotterApp() {
                       </div>
                     </Renderer.QueryError>
                   </Renderer>
+                  {view.streaming && !isEditing ? <ScreenSkeleton compact /> : null}
                 </div>
               ) : view.streaming ? (
                 <ScreenSkeleton />
@@ -333,6 +334,15 @@ export default function SpotterApp() {
       </div>
     </div>
   );
+}
+
+function pinTitle(program: string, question: string) {
+  if (/Query\("get_today_plan"/.test(program)) return "Today's workout";
+  const literal = screenTitle(program);
+  if (literal) return literal;
+  const shown = document.querySelector(".screen-host .screen__title")?.textContent?.trim();
+  if (shown) return shown.charAt(0) + shown.slice(1).toLowerCase();
+  return question.replace(/\?$/, "");
 }
 
 function PinList({
@@ -447,11 +457,11 @@ function Home({ onAsk }: { onAsk: (q: string) => void }) {
   );
 }
 
-function ScreenSkeleton() {
+function ScreenSkeleton({ compact }: { compact?: boolean }) {
   return (
     <div className="skel" aria-hidden>
-      <div className="skel__line skel__line--sm" />
-      <div className="skel__line skel__line--lg" />
+      {compact ? null : <div className="skel__line skel__line--sm" />}
+      {compact ? null : <div className="skel__line skel__line--lg" />}
       <div className="skel__card" />
       <div className="skel__card skel__card--short" />
     </div>

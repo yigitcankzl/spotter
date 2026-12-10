@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 interface Point {
   date?: string;
@@ -23,27 +23,28 @@ export interface History {
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
-function useWidth<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
+function useWidth() {
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
   const [w, setW] = useState(0);
   useEffect(() => {
-    if (!ref.current) return;
+    if (!el) return;
+    setW(Math.round(el.getBoundingClientRect().width));
     const ro = new ResizeObserver(([e]) => setW(Math.round(e.contentRect.width)));
-    ro.observe(ref.current);
+    ro.observe(el);
     return () => ro.disconnect();
-  }, []);
-  return [ref, w] as const;
+  }, [el]);
+  return [setEl, w] as const;
 }
 
 export function ProgressChartView({ history, metric }: { history: History | null | undefined; metric?: string | null }) {
-  const [ref, width] = useWidth<HTMLDivElement>();
+  const [ref, width] = useWidth();
   const [hover, setHover] = useState<number | null>(null);
   const useTop = metric === "top";
   const points = history?.points ?? [];
   const values = points.map((p) => (useTop ? p.topKg ?? 0 : p.e1rm));
   const name = history?.exercise?.name ?? "";
 
-  if (history && history.found === false) {
+  if (history && history.found === false && name) {
     return (
       <div className="chart chart--empty">
         <p>No lift called “{name}” in the catalog.</p>
