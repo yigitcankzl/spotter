@@ -496,6 +496,10 @@ a {
 .tag--pr {
   color: var(--red);
 }
+.tag--pr svg {
+  color: var(--red-stroke);
+  vertical-align: -2px;
+}
 .pill {
   display: inline-flex;
   align-items: center;

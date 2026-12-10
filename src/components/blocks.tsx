@@ -2,7 +2,7 @@
 
 import { useIsStreaming, useStateField, useTriggerAction } from "@openuidev/react-lang";
 import { useState, type ReactNode } from "react";
-import { ChevronIcon, HeartPulseIcon, InfoIcon, PenCircle, PenTick, SparkIcon, SwapIcon } from "./icons";
+import { ChevronIcon, HeartPulseIcon, InfoIcon, PenCircle, PenStar, PenTick, SparkIcon, SwapIcon } from "./icons";
 import { MovementSketchView } from "./MovementSketch";
 
 const n = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
@@ -318,7 +318,11 @@ export function RecordListView({ records }: { records: RecordLike[] | null | und
           <div className="list__main">
             <div className="list__title">
               {r.exercise}
-              {r.recent ? <span className="tag tag--pr">New</span> : null}
+              {r.recent ? (
+                <span className="tag tag--pr">
+                  <PenStar size={16} /> New
+                </span>
+              ) : null}
             </div>
             <div className="list__sub">
               {r.topSet} · {r.label}
