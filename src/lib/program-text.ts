@@ -224,6 +224,13 @@ export function useToolTitle(program: string): string {
   return program.replace(new RegExp(`^(\\s*root\\s*=\\s*Screen\\()\\s*(?:"(?:[^"\\\\]|\\\\.)*"|${q}\\.title\\b)`, "m"), `$1${q}.screenTitle`);
 }
 
+/**
+ * Section's children must be a list. The model sometimes passes one block, Section("T", SwapList(...)),
+ * which fails validation and drops the whole section: wrap it. Handles a name or a call without nested calls.
+ */
+export const listSectionChild = (program: string) =>
+  program.replace(/\bSection\(\s*("(?:[^"\\]|\\.)*")\s*,\s*(?!\[)(\w+(?:\([^()]*\))?)\s*\)/g, "Section($1, [$2])");
+
 /** Small structural repairs applied to every model reply before rendering. */
 export const repairProgram = (program: string) =>
-  refreshPlanAfterSwap(adoptOrphans(useToolTitle(fixPlanTitle(hoistQueries(program)))));
+  refreshPlanAfterSwap(adoptOrphans(useToolTitle(fixPlanTitle(listSectionChild(hoistQueries(program))))));
