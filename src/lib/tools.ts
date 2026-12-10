@@ -874,5 +874,8 @@ export const toolProvider = {
 export function homeSummary() {
   const plan = getTodayPlan();
   const week = weeklyVolume({});
-  return { plan, week };
+  const recs = personalRecords({ limit: 30 });
+  const records = recs.records.filter((r) => r.recent).slice(0, 3);
+  const last = sessionDetail({ ago: 0 });
+  return { plan, week, records, recentCount: recs.recentCount, last };
 }

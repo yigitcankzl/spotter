@@ -6,7 +6,8 @@ import { library } from "@/lib/library";
 import { completeStatements, repairProgram, refreshPlanAfterSwap, dedupeQueries, extractProgram, intentOf, screenTitle } from "@/lib/program-text";
 import { loadDB, resetDemo, startFresh, subscribe } from "@/lib/store";
 import { homeSummary, toolProvider } from "@/lib/tools";
-import { ArrowUpIcon, CloseIcon, DumbbellIcon, PinIcon, RefreshIcon } from "./icons";
+import { ArrowUpIcon, CloseIcon, DumbbellIcon, PenStar, PinIcon, RefreshIcon } from "./icons";
+import { WeekStripView } from "./blocks";
 
 interface Pin {
   id: string;
@@ -429,7 +430,7 @@ function Attribution() {
 }
 
 function Home({ onAsk, onData }: { onAsk: (q: string) => void; onData: (a: "demo" | "fresh") => void }) {
-  const { plan, week } = useMemo(() => homeSummary(), []);
+  const { plan, week, records, recentCount, last } = useMemo(() => homeSummary(), []);
   const db = loadDB();
   const [welcome, setWelcome] = useState(() => !localStorage.getItem(WELCOME_KEY));
   const dismiss = () => {
@@ -440,66 +441,122 @@ function Home({ onAsk, onData }: { onAsk: (q: string) => void; onData: (a: "demo
   const greet = hour < 5 ? "Up late" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
   const name = db.demo ? db.lifter.name : "";
   return (
+    // Two pages of the notebook on desktop: today on the left, questions and recent entries on the right.
     <div className="home">
-      <div className="home__greet">
-        <span>{plan.dateLabel}</span>
-        <h1>{name ? `${greet}, ${name}` : greet}</h1>
-      </div>
-      {welcome ? (
-        <div className="welcome" role="note">
-          <div className="welcome__title">{db.demo ? "You’re looking at demo data" : "Your log is empty"}</div>
-          <p>
-            {db.demo
-              ? "Spotter comes with 8 weeks of generated history for a sample lifter so every screen has something to show. It lives only in this browser. Ask Spotter anything, or start with an empty log."
-              : "Log your first workout from today’s plan. Your sets stay in this browser."}
-          </p>
-          <div className="welcome__btns">
-            <button className="btn btn--primary btn--sm" onClick={dismiss}>
-              {db.demo ? "Explore the demo" : "Got it"}
-            </button>
-            {db.demo ? (
-              <button className="btn btn--ghost btn--sm" onClick={() => onData("fresh")}>
-                Start fresh
+      <div className="home__page">
+        <div className="home__greet">
+          <span>{plan.dateLabel}</span>
+          <h1>{name ? `${greet}, ${name}` : greet}</h1>
+        </div>
+        {welcome ? (
+          <div className="welcome" role="note">
+            <div className="welcome__title">{db.demo ? "You’re looking at demo data" : "Your log is empty"}</div>
+            <p>
+              {db.demo
+                ? "Spotter comes with 8 weeks of generated history for a sample lifter so every screen has something to show. It lives only in this browser. Ask Spotter anything, or start with an empty log."
+                : "Log your first workout from today’s plan. Your sets stay in this browser."}
+            </p>
+            <div className="welcome__btns">
+              <button className="btn btn--primary btn--sm" onClick={dismiss}>
+                {db.demo ? "Explore the demo" : "Got it"}
               </button>
-            ) : null}
+              {db.demo ? (
+                <button className="btn btn--ghost btn--sm" onClick={() => onData("fresh")}>
+                  Start fresh
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+        <button className="today-card" onClick={() => onAsk("What should I do today?")}>
+          <div className="today-card__kicker">{plan.scheduledToday ? "Today" : "Next up"}</div>
+          <div className="today-card__title">{plan.day}</div>
+          <div className="today-card__meta">
+            {plan.exercises.length} lifts · {plan.totalSets} sets · ~{plan.estMinutes} min
+          </div>
+          <div className="today-card__lifts">{plan.exercises.slice(0, 3).map((e) => e.name).join(" · ")}…</div>
+          <span className="today-card__cta">
+            {plan.status === "done" ? "See today’s workout" : plan.doneSets > 0 ? "Continue workout" : "Start workout"}{" "}
+            <ArrowUpIcon size={16} style={{ transform: "rotate(90deg)" }} />
+          </span>
+        </button>
+        <div className="home__week">
+          <div>
+            <b>{week.sessionsLabel}</b>
+            <span>workouts this week</span>
+          </div>
+          <div>
+            <b>{week.sets}</b>
+            <span>sets</span>
+          </div>
+          <div>
+            <b>{week.volumeKg.toLocaleString("en-US")}</b>
+            <span>kg lifted</span>
           </div>
         </div>
-      ) : null}
-      <button className="today-card" onClick={() => onAsk("What should I do today?")}>
-        <div className="today-card__kicker">{plan.scheduledToday ? "Today" : "Next up"}</div>
-        <div className="today-card__title">{plan.day}</div>
-        <div className="today-card__meta">
-          {plan.exercises.length} lifts · {plan.totalSets} sets · ~{plan.estMinutes} min
+        <div className="home__strip">
+          <WeekStripView week={week} />
         </div>
-        <div className="today-card__lifts">{plan.exercises.slice(0, 3).map((e) => e.name).join(" · ")}…</div>
-        <span className="today-card__cta">
-          {plan.status === "done" ? "See today’s workout" : plan.doneSets > 0 ? "Continue workout" : "Start workout"}{" "}
-          <ArrowUpIcon size={16} style={{ transform: "rotate(90deg)" }} />
-        </span>
-      </button>
-      <div className="home__week">
-        <div>
-          <b>{week.sessionsLabel}</b>
-          <span>workouts this week</span>
-        </div>
-        <div>
-          <b>{week.sets}</b>
-          <span>sets</span>
-        </div>
-        <div>
-          <b>{week.volumeKg.toLocaleString("en-US")}</b>
-          <span>kg lifted</span>
-        </div>
-      </div>
-      <div className="home__ask">
-        <div className="home__label">Ask Spotter</div>
-        <div className="home__chips">
-          {SUGGESTIONS.map((q) => (
-            <button key={q} className="chip chip--lg" onClick={() => onAsk(q)}>
-              {q}
+        {last.found ? (
+          <section className="home__block">
+            <div className="home__label">Last workout</div>
+            <button className="home__entry" onClick={() => onAsk("What did I do last time?")}>
+              <span className="home__entry-head">
+                <b>{last.title}</b>
+                <span>{last.subtitle}</span>
+              </span>
+              <span className="home__entry-nums">
+                {last.setsLabel} · {last.volumeLabel}
+              </span>
+              <span className="home__entry-lifts">
+                {(last.lifts ?? []).slice(0, 3).map((l) => (
+                  <span key={l.name}>
+                    {l.name} <em>{l.top}</em>
+                  </span>
+                ))}
+              </span>
             </button>
-          ))}
+          </section>
+        ) : null}
+      </div>
+
+      <div className="home__page home__page--right">
+        <div className="home__ask">
+          <div className="home__label">Ask Spotter</div>
+          <div className="home__chips">
+            {SUGGESTIONS.map((q) => (
+              <button key={q} className="chip chip--lg" onClick={() => onAsk(q)}>
+                {q}
+              </button>
+            ))}
+          </div>
         </div>
+        {records.length ? (
+          <section className="home__block">
+            <div className="home__label">Recent records</div>
+            <ul className="home__recs">
+              {records.map((r) => (
+                <li key={r.id}>
+                  <button onClick={() => onAsk(`How's my ${r.exercise} going?`)}>
+                    <PenStar size={20} />
+                    <span className="home__rec-name">
+                      {r.exercise}
+                      <small>
+                        {r.topSet} · {r.label}
+                      </small>
+                    </span>
+                    <b>{r.e1rm} kg</b>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {recentCount > records.length ? (
+              <button className="home__more" onClick={() => onAsk("What are my PRs?")}>
+                {recentCount - records.length} more in the last 2 weeks
+              </button>
+            ) : null}
+          </section>
+        ) : null}
       </div>
     </div>
   );

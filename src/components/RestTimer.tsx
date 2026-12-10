@@ -63,7 +63,10 @@ export function RestTimerView({ seconds }: { seconds?: number | null }) {
           <>
             <div className="rest__text">
               <span className="rest__time">{mmss(left)}</span>
-              <span className="rest__label">Rest · {label}</span>
+              <span className="rest__label">
+                <span className="rest__kind">Rest · </span>
+                {label}
+              </span>
             </div>
             <div className="rest__btns">
               <button type="button" onClick={() => setEndsAt((e) => (e ? Math.max(Date.now() + 1000, e - 15000) : e))}>
