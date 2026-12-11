@@ -51,6 +51,13 @@ doSave = Action([@Run(saveProgram), @Run(draft)])
 editor = ProgramEditor(draft, $edit, doEdit, doSave)
 more = FollowUps(["Make day 2 shorter", "What should I do today?"])`,
 
+  `### Pattern: next time (after a workout is saved, "what should I change next time?"). The weights and calls come from the tool.
+advice = Query("next_session_advice", {}, {lifts: [], stats: {}})
+applyAdvice = Mutation("apply_advice", {})
+calls = StatRow([Stat(advice.stats.add), Stat(advice.stats.repeat), Stat(advice.stats.deload)])
+list = AdviceList(advice, Action([@Run(applyAdvice), @Run(advice)]))
+root = Screen(advice.screenTitle, advice.subtitle, [...])`,
+
   `### Pattern: swap screen
 opts = Query("swap_options", {exercise: "front squat"}, {from: {name: ""}, options: []})
 $swap = null

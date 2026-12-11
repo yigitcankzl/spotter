@@ -1,6 +1,6 @@
 import OpenAI from "openai";
 import { changedStatements, completeStatements, extractProgram, splitStatements, statementNames } from "@/lib/program-text";
-import { buildSystemPrompt, PROGRAM_REQUEST } from "@/lib/prompt";
+import { buildSystemPrompt, PROGRAM_REQUEST, type ReplyKind } from "@/lib/prompt";
 import { STREAM_ERROR } from "@/lib/program-text";
 
 export const runtime = "nodejs";
@@ -25,7 +25,7 @@ function getClient() {
 let calls = 0;
 
 export async function POST(req: Request) {
-  let body: { question?: unknown; current?: unknown; todayLabel?: unknown; program?: unknown; retry?: unknown };
+  let body: { question?: unknown; current?: unknown; todayLabel?: unknown; program?: unknown; retry?: unknown; kind?: unknown; workout?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -45,7 +45,10 @@ export async function POST(req: Request) {
   // One automatic retry after a reply the app could not use: say what was wrong.
   const retry = typeof body.retry === "string" ? body.retry.slice(0, 300) : "";
   const programMode = PROGRAM_REQUEST.test(question) || current.includes('"program_draft"');
-  const system = await buildSystemPrompt({ todayLabel, edit: Boolean(current), program, programMode });
+  // What the reply is for: a screen, a home widget, or a change made inside workout mode.
+  const kind: ReplyKind = body.kind === "widget" || body.kind === "adjust" ? body.kind : "screen";
+  const workout = typeof body.workout === "string" && body.workout.length < 3000 ? body.workout : "";
+  const system = await buildSystemPrompt({ todayLabel, edit: Boolean(current), program, programMode, kind, workout });
   const ask = retry ? `${question}\n\n(Your previous reply could not be shown: ${retry}. Write it again, following the rules.)` : question;
   const user = current
     ? `CURRENT screen program:\n\`\`\`openui-lang\n${current}\n\`\`\`\n\nRequest: ${ask}`
@@ -77,7 +80,7 @@ export async function POST(req: Request) {
   }
   calls++;
   const n = calls;
-  const mode = current ? "edit" : "new";
+  const mode = `${kind}${current ? " edit" : ""}`;
   console.log(`[spotter] model call #${n} (${mode}): ${question.slice(0, 80)}`);
 
   const encoder = new TextEncoder();

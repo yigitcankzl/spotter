@@ -23,6 +23,10 @@ import {
   WeekStripView,
   WorkoutProgressView,
   WorkoutSummaryView,
+  WidgetView,
+  WidgetGridView,
+  AdjustCardView,
+  AdviceListView,
 } from "../components/blocks";
 import { MovementSketchView } from "../components/MovementSketch";
 import { ProgressChartView } from "../components/ProgressChart";
@@ -222,6 +226,22 @@ const MovementSketch = defineComponent({
   component: ({ props }) => <MovementSketchView exercise={props.exercise} size={props.size === "small" ? "sm" : "lg"} />,
 });
 
+const AdjustCard = defineComponent({
+  name: "AdjustCard",
+  description:
+    "A change to the workout in progress: each lift dropped, swapped or cut, what stays (logged sets), what is left after, and its own Apply change / Undo buttons. change = the whole plan_adjustment result. onApply = the action that runs apply_adjustment and refreshes the change. onUndo = the action that runs undo_adjustment and refreshes the change.",
+  props: z.object({ change: data, onApply: action(), onUndo: action().optional() }),
+  component: ({ props }) => <AdjustCardView change={props.change} onApply={props.onApply} onUndo={props.onUndo} />,
+});
+
+const AdviceList = defineComponent({
+  name: "AdviceList",
+  description:
+    "Next workout, lift by lift: add weight, repeat or deload, the next weight and why, plus its own 'Apply to my program' button. advice = the whole next_session_advice result. onApply = the action that runs apply_advice and refreshes the advice.",
+  props: z.object({ advice: data, onApply: action().optional() }),
+  component: ({ props }) => <AdviceListView advice={props.advice} onApply={props.onApply} />,
+});
+
 const blockRefs = [
   StatRow.ref,
   Stat.ref,
@@ -245,6 +265,8 @@ const blockRefs = [
   SessionDetail.ref,
   FormGuide.ref,
   MovementSketch.ref,
+  AdjustCard.ref,
+  AdviceList.ref,
 ] as const;
 
 const Section = defineComponent({
@@ -283,6 +305,29 @@ const Screen = defineComponent({
   ),
 });
 
+const Widget = defineComponent({
+  name: "Widget",
+  description:
+    "A home-page widget: a small card with a title, a one-line subtitle and 1-2 compact blocks (a Stat or StatRow, ProgressChart, WeekStrip, MuscleVolume, RecordList, SessionList or SessionDetail). It re-runs its Queries every time home opens. No FollowUps, buttons, SetLogger or HealthNote in a widget.",
+  props: z.object({
+    title: z.any(),
+    subtitle: z.any().optional(),
+    children: z.array(z.union([Columns.ref, Section.ref, ...blockRefs])),
+  }),
+  component: ({ props, renderNode }) => (
+    <WidgetView title={props.title == null ? "" : String(props.title)} subtitle={props.subtitle == null ? null : String(props.subtitle)}>
+      {renderNode(props.children)}
+    </WidgetView>
+  ),
+});
+
+const Widgets = defineComponent({
+  name: "Widgets",
+  description: "Root for a 'put X on my home page' reply: one Widget per thing asked for. The app adds each to the home page.",
+  props: z.object({ widgets: z.array(Widget.ref) }),
+  component: ({ props, renderNode }) => <WidgetGridView>{renderNode(props.widgets)}</WidgetGridView>,
+});
+
 export const library = createLibrary({
   root: "Screen",
   components: [
@@ -311,14 +356,19 @@ export const library = createLibrary({
     SessionDetail,
     FormGuide,
     MovementSketch,
+    AdjustCard,
+    AdviceList,
+    Widget,
+    Widgets,
   ],
   componentGroups: [
     { name: "Layout", components: ["Screen", "Columns", "Section", "StatRow", "Stat", "Text", "Note", "FollowUps", "Button"] },
     {
       name: "Workout",
-      components: ["WorkoutProgress", "SetLogger", "RestTimer", "SwapList", "WorkoutSummary", "ProgramEditor"],
+      components: ["WorkoutProgress", "SetLogger", "RestTimer", "SwapList", "WorkoutSummary", "ProgramEditor", "AdjustCard", "AdviceList"],
       notes: [
         "- SetLogger, SwapList and ProgramEditor write to a $binding and then run an action; see the patterns below for the exact wiring.",
+        "- AdjustCard and AdviceList carry their own buttons; wire them as in the patterns below.",
       ],
     },
     {
@@ -327,5 +377,6 @@ export const library = createLibrary({
     },
     { name: "Exercises", components: ["ExerciseCard", "FormGuide", "MovementSketch"] },
     { name: "Safety", components: ["HealthNote"] },
+    { name: "Home page", components: ["Widgets", "Widget"], notes: ["- Only for requests to put something on the home page; see the home widget pattern."] },
   ],
 });

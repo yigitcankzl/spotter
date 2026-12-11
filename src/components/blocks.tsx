@@ -5,6 +5,11 @@ import { useState, type ReactNode } from "react";
 import { ChevronIcon, HeartPulseIcon, InfoIcon, PenCircle, PenStar, PenTick, SparkIcon, SwapIcon } from "./icons";
 import { MovementSketchView } from "./MovementSketch";
 import { enterWorkoutMode, useWorkoutMode } from "./WorkoutMode";
+import { loadDB } from "@/lib/store";
+import { isoDate } from "@/lib/dates";
+
+/** What the summary asks once the workout is saved: the model writes the "Next time" screen. */
+export const NEXT_TIME_QUESTION = "What should I change next time?";
 
 const n = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
 const kgFmt = (v: number) => (v >= 10000 ? `${(v / 1000).toFixed(1)}t` : v.toLocaleString("en-US"));
@@ -559,9 +564,17 @@ export function WorkoutSummaryView({ summary, onSave }: { summary: SummaryLike |
             } finally {
               setSaving(false);
             }
+            // Saved: straight on to the "Next time" screen.
+            const today = loadDB().sessions.find((x) => x.date === isoDate(new Date()));
+            if (today?.status === "done") trigger(NEXT_TIME_QUESTION);
           }}
         >
           Save workout
+        </button>
+      ) : null}
+      {summary.status === "saved" ? (
+        <button type="button" className="btn btn--secondary sum__save" onClick={() => trigger(NEXT_TIME_QUESTION)}>
+          Plan next time
         </button>
       ) : null}
     </div>
@@ -677,5 +690,161 @@ export function FormGuideView({ guide }: { guide: FormGuideLike | null | undefin
         </p>
       ) : null}
     </article>
+  );
+}
+
+// ── Home widgets ──
+
+export function WidgetView({ title, subtitle, children }: { title?: string; subtitle?: string | null; children: ReactNode }) {
+  return (
+    <section className="widget">
+      <header className="widget__head">
+        <h3 className="widget__title">{title || <span className="skeleton-text" />}</h3>
+        {subtitle && subtitle !== title ? <span className="widget__sub">{subtitle}</span> : null}
+      </header>
+      <div className="widget__body">{children}</div>
+    </section>
+  );
+}
+
+/** Several widgets at once: the preview of a "put X on my home page" reply. */
+export function WidgetGridView({ children }: { children: ReactNode }) {
+  return <div className="widget-grid">{children}</div>;
+}
+
+// ── Mid-workout change ──
+
+interface AdjustLike {
+  found?: boolean;
+  status?: string;
+  statusLabel?: string;
+  subtitle?: string;
+  changes?: { kind: string; id: string; to?: string; label: string; detail: string }[];
+  keptLabel?: string;
+  afterLabel?: string;
+  warnings?: string[];
+}
+
+export function AdjustCardView({ change, onApply, onUndo }: { change: AdjustLike | null | undefined; onApply?: unknown; onUndo?: unknown }) {
+  const trigger = useTriggerAction();
+  const streaming = useIsStreaming();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  if (!change || change.status === undefined) return <div className="adj adj--loading" aria-hidden />;
+  const run = async (label: string, act: unknown) => {
+    setBusy(true);
+    setError("");
+    try {
+      await trigger(label, undefined, act as never);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const applied = change.status === "applied";
+  return (
+    <div className={`adj ${applied ? "is-applied" : ""}`}>
+      <div className="adj__status">
+        {applied ? <PenTick size={20} /> : null}
+        {change.statusLabel}
+      </div>
+      {change.changes?.length ? (
+        <ul className="adj__list">
+          {change.changes.map((c) => (
+            <li key={`${c.kind}-${c.id}`} className={`adj__item adj__item--${c.kind}`}>
+              <MovementSketchView exercise={c.to ?? c.id} size="xs" zoom={false} />
+              <span className="adj__text">
+                <b>{c.label}</b>
+                {c.detail ? <span>{c.detail}</span> : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {(change.warnings ?? []).map((w) => (
+        <p key={w} className="adj__warn">{w}</p>
+      ))}
+      <div className="adj__foot">
+        {change.keptLabel ? (
+          <span className="adj__kept">
+            <PenTick size={16} /> {change.keptLabel}
+          </span>
+        ) : null}
+        {change.afterLabel ? <span className="adj__after">After: {change.afterLabel}</span> : null}
+      </div>
+      {error ? <p className="adj__warn">{error}</p> : null}
+      <div className="adj__btns">
+        {change.status === "proposed" && onApply ? (
+          <button type="button" className="btn btn--primary" disabled={busy || streaming} onClick={() => run("Apply change", onApply)}>
+            Apply change
+          </button>
+        ) : null}
+        {applied && onUndo ? (
+          <button type="button" className="btn btn--secondary" disabled={busy || streaming} onClick={() => run("Undo change", onUndo)}>
+            Undo
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+// ── Next time ──
+
+interface AdviceLike {
+  found?: boolean;
+  applied?: boolean;
+  appliedLabel?: string;
+  lifts?: { id: string; name: string; action: string; actionLabel: string; today: string; target: string; nextLabel: string; reason: string }[];
+}
+
+export function AdviceListView({ advice, onApply }: { advice: AdviceLike | null | undefined; onApply?: unknown }) {
+  const trigger = useTriggerAction();
+  const [busy, setBusy] = useState(false);
+  if (!advice || advice.found === undefined) return <div className="sum sum--loading" aria-hidden />;
+  if (!advice.found) return <div className="list list--empty">Finish a workout first.</div>;
+  return (
+    <div className="adv">
+      <ul className="adv__list">
+        {(advice.lifts ?? []).map((l) => (
+          <li key={l.id} className={`adv__row adv__row--${l.action}`}>
+            <MovementSketchView exercise={l.id} size="sm" />
+            <span className="adv__name">
+              <b>{l.name}</b>
+              <small>
+                {l.target} · today {l.today}
+              </small>
+            </span>
+            <span className="adv__next">
+              <em className={`adv__tag adv__tag--${l.action}`}>{l.actionLabel}</em>
+              <b>{l.nextLabel}</b>
+              <small>{l.reason}</small>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {advice.applied ? (
+        <div className="adv__done">
+          <PenTick size={20} /> {advice.appliedLabel}
+        </div>
+      ) : onApply ? (
+        <button
+          type="button"
+          className="btn btn--primary adv__apply"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await trigger("Apply to my program", undefined, onApply as never);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          Apply to my program
+        </button>
+      ) : null}
+    </div>
   );
 }
