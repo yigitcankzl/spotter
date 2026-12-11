@@ -4,7 +4,7 @@ import { CATALOG, MUSCLE_GROUPS, getExercise, resolveExercise } from "./catalog"
 import { addDays, daysBetween, isoDate, mondayOf, parseDate, relativeDay, shortDate, weekdayName } from "./dates";
 import { PROGRAM, PROGRAM_NAME, activeProgram, programExerciseIds, spreadWeekdays, type ProgramDay } from "./program";
 import { emitSetLogged, loadDB, updateDB } from "./store";
-import type { DB, LoggedSet, Program, ProgramEdit, Session, SessionExercise } from "./types";
+import type { AdjustChange, DB, LoggedSet, Program, ProgramEdit, Session, SessionExercise } from "./types";
 import { FORM_GUIDES, FORM_SOURCE } from "./form-guides";
 
 type Args = Record<string, unknown>;
@@ -59,6 +59,13 @@ function lastPerformance(db: DB, exerciseId: string, beforeIso: string, dayKey?:
 
 /** Progressive overload: add the step if every set hit the target last time (ignoring deloads). */
 function suggestLoad(db: DB, exerciseId: string, dayKey: string, reps: number, step: number, beforeIso: string) {
+  // A weight the lifter accepted on the "Next time" screen wins until the lift is done again.
+  const target = db.targets?.[exerciseId];
+  if (target && target.date < beforeIso) {
+    const since = db.sessions.some((x) => x.date > target.date && x.date < beforeIso && x.exercises.some((e) => e.exerciseId === exerciseId && doneSets(e).length));
+    if (!since)
+      return { kg: target.kg, note: target.action === "deload" ? "Deload you set last time" : target.action === "add" ? "Next step you set last time" : "Repeat you set last time" };
+  }
   const sameDay = db.sessions
     .filter((s) => s.date < beforeIso && s.dayKey === dayKey && !s.deload)
     .sort((a, b) => b.date.localeCompare(a.date));
@@ -1118,6 +1125,287 @@ export function adoptSampleProgram() {
   });
 }
 
+// ── Mid-workout change: plan_adjustment (query), apply_adjustment / undo_adjustment (mutations) ──
+
+const list = (v: unknown) => (Array.isArray(v) ? v : v == null || v === "" ? [] : [v]);
+const restOf = (day: ProgramDay, id: string) => day.exercises.find((p) => p.exerciseId === id)?.restSec ?? liftDefaults(id, 8).restSec;
+const setMin = (rest: number) => (rest + 40) / 60;
+/** The proposal the AdjustCard on screen shows; apply_adjustment applies exactly this. */
+let pendingAdjust: { sig: string; changes: AdjustChange[] } | null = null;
+
+function adjustSig(args: Args) {
+  const keys = ["drop", "swap", "sets", "avoid_equipment", "minutes"];
+  return JSON.stringify(keys.map((k) => args[k] ?? null));
+}
+
+/** What the change would do to today's session. Logged sets are never part of a change. */
+function proposeChanges(db: DB, session: Session, args: Args) {
+  const day = sessionDay(session);
+  const ids = session.exercises.map((e) => e.exerciseId);
+  const changes: AdjustChange[] = [];
+  const warnings: string[] = [];
+  const done = (e: SessionExercise) => doneSets(e).length;
+  const changed = (id: string) => changes.some((c) => c.id === id);
+  const find = (name: unknown) => {
+    const x = resolveExercise(str(name), ids);
+    const e = x ? session.exercises.find((s) => s.exerciseId === x.id) : undefined;
+    if (!e) warnings.push(`${str(name) || "That lift"} isn't in today's workout`);
+    return e;
+  };
+  const name = (id: string) => getExercise(id).name;
+  const setsChange = (e: SessionExercise, n: number, why: string) => {
+    const after = Math.max(done(e), Math.min(10, n));
+    if (after === e.sets.length || changed(e.exerciseId)) return;
+    changes.push({ kind: "sets", id: e.exerciseId, sets: after, label: `${name(e.exerciseId)}: ${e.sets.length} → ${after} sets`, detail: why });
+  };
+  const drop = (e: SessionExercise, why: string) => {
+    if (changed(e.exerciseId)) return;
+    if (done(e) >= e.sets.length) return void warnings.push(`${name(e.exerciseId)} is already finished`);
+    if (done(e)) return setsChange(e, done(e), `Stop after the ${done(e)} logged sets`);
+    changes.push({ kind: "drop", id: e.exerciseId, label: `Drop ${name(e.exerciseId)}`, detail: why });
+  };
+  const swap = (e: SessionExercise, to: { id: string; name: string } | null, why: string) => {
+    if (changed(e.exerciseId)) return;
+    if (done(e)) return void warnings.push(`${name(e.exerciseId)} is already started, so it stays`);
+    if (!to) return drop(e, "No alternative fits");
+    changes.push({ kind: "swap", id: e.exerciseId, to: to.id, label: `${name(e.exerciseId)} → ${to.name}`, detail: why });
+  };
+
+  for (const d of list(args.drop)) {
+    const e = find(d);
+    if (e) drop(e, "Not started");
+  }
+  for (const w of list(args.swap)) {
+    const o = (w && typeof w === "object" ? w : { from: w }) as Args;
+    const e = find(o.from);
+    if (!e) continue;
+    let to = o.to ? resolveExercise(str(o.to)) : null;
+    if (o.to && !to) warnings.push(`${str(o.to)} isn't in the exercise catalog`);
+    if (to && ids.includes(to.id)) {
+      warnings.push(`${to.name} is already in today's workout`);
+      to = null;
+    }
+    // A named lift that can't go in: drop instead of guessing (for pain, the closest lift is often the wrong one).
+    if (o.to && !to) {
+      drop(e, "Not started");
+      continue;
+    }
+    const pick = to ?? alternativesFor(e.exerciseId, ids, 1)[0] ?? null;
+    swap(e, pick, pick ? `${getExercise(pick.id).primary.join(" · ")} · ${getExercise(pick.id).equipment.join(", ")}` : "");
+  }
+  for (const w of list(args.sets)) {
+    const o = (w && typeof w === "object" ? w : {}) as Args;
+    const e = find(o.exercise);
+    if (e) setsChange(e, Math.round(num(o.sets, e.sets.length)), "Fewer sets");
+  }
+  const avoid = str(args.avoid_equipment).trim().toLowerCase();
+  if (avoid) {
+    for (const e of session.exercises) {
+      if (done(e) || changed(e.exerciseId) || !getExercise(e.exerciseId).equipment.some((x) => x.toLowerCase().includes(avoid))) continue;
+      const alt = alternativesFor(e.exerciseId, ids, 8).find((a) => !a.equipment.toLowerCase().includes(avoid));
+      swap(e, alt ?? null, alt ? `No ${avoid} needed · ${alt.equipment}` : "");
+    }
+  }
+  // Time left: keep lifts in order while they fit; a started lift stops early, a later one is cut or dropped.
+  const minutes = num(args.minutes, 0);
+  if (minutes > 0) {
+    let used = 0;
+    for (const e of session.exercises) {
+      const c = changes.find((x) => x.id === e.exerciseId);
+      if (c?.kind === "drop") continue;
+      const total = c?.kind === "sets" ? c.sets! : e.sets.length;
+      const left = total - done(e);
+      if (left <= 0) continue;
+      const per = setMin(restOf(day, c?.to ?? e.exerciseId));
+      if (used + left * per <= minutes) {
+        used += left * per;
+        continue;
+      }
+      const fit = Math.floor((minutes - used) / per);
+      used += Math.max(0, fit) * per;
+      if (c) changes.splice(changes.indexOf(c), 1);
+      if (done(e) || fit >= 2) setsChange(e, done(e) + Math.max(0, fit), `Fits ${minutes} min`);
+      else drop(e, `Doesn't fit ${minutes} min`);
+    }
+  }
+  return { changes, warnings };
+}
+
+function afterChanges(session: Session, changes: AdjustChange[]) {
+  const day = sessionDay(session);
+  let lifts = 0, sets = 0, min = 0;
+  for (const e of session.exercises) {
+    const c = changes.find((x) => x.id === e.exerciseId);
+    if (c?.kind === "drop") continue;
+    const total = c?.kind === "sets" ? c.sets! : e.sets.length;
+    const left = total - doneSets(e).length;
+    if (left > 0) lifts++;
+    sets += left;
+    min += left * setMin(restOf(day, c?.to ?? e.exerciseId));
+  }
+  return `${lifts} lift${lifts === 1 ? "" : "s"}, ${sets} sets left, ~${Math.max(5, Math.round(min / 5) * 5)} min`;
+}
+
+function planAdjustment(args: Args) {
+  const db = loadDB();
+  const t = todayIso();
+  const today = todaysSession(db);
+  const next = nextDay(db);
+  const session = today ?? (next ? plannedSession(db, next, t) : null);
+  const base = { screenTitle: "Change today's workout", request: str(args.request), warnings: [] as string[], changes: [] as AdjustChange[] };
+  if (!session) return { ...base, found: false, status: "none", subtitle: "No workout today", keptLabel: "", afterLabel: "" };
+  if (session.status === "done") return { ...base, found: false, status: "none", subtitle: "Today's workout is already saved", keptLabel: "", afterLabel: "" };
+  const sig = adjustSig(args);
+  const logged = session.exercises.reduce((n, e) => n + doneSets(e).length, 0);
+  const keptLabel = logged ? `Your ${logged} logged set${logged === 1 ? "" : "s"} stay as they are` : "Nothing logged yet";
+  const subtitle = `${sessionDay(session).name} · ${keptLabel.toLowerCase()}`;
+  if (db.adjust && db.adjust.date === t && db.adjust.sig === sig)
+    return { ...base, found: true, status: "applied", statusLabel: "Changed", subtitle, keptLabel, changes: db.adjust.changes, afterLabel: afterChanges(session, []) };
+  const { changes, warnings } = proposeChanges(db, session, args);
+  pendingAdjust = { sig, changes };
+  return {
+    ...base,
+    found: true,
+    status: changes.length ? "proposed" : "none",
+    statusLabel: changes.length ? "Not applied yet" : "Nothing to change",
+    subtitle,
+    keptLabel,
+    changes,
+    warnings,
+    afterLabel: afterChanges(session, changes),
+  };
+}
+
+function applyAdjustment() {
+  const p = pendingAdjust;
+  if (!p || !p.changes.length) throw new Error("Nothing to apply");
+  return updateDB((db) => {
+    const session = ensureActiveSession(db);
+    const before = structuredClone(session.exercises);
+    for (const c of p.changes) {
+      const e = session.exercises.find((x) => x.exerciseId === c.id);
+      if (!e) continue;
+      if (c.kind === "drop" && !doneSets(e).length) session.exercises = session.exercises.filter((x) => x !== e);
+      if (c.kind === "swap" && !doneSets(e).length) {
+        const prev = lastPerformance(db, c.to!, session.date);
+        e.swappedFrom = e.swappedFrom ?? e.exerciseId;
+        e.exerciseId = c.to!;
+        e.sets = e.sets.map((s) => ({ kg: prev ? Math.max(...prev.sets.map((x) => x.kg)) : 0, reps: s.reps, done: false }));
+      }
+      if (c.kind === "sets") {
+        // Only sets not logged yet are removed (from the end) or added.
+        while (e.sets.length > c.sets! && !e.sets.at(-1)!.done) e.sets.pop();
+        while (e.sets.length < c.sets!) e.sets.push({ ...e.sets.at(-1)!, done: false, at: undefined });
+      }
+    }
+    db.adjust = { sig: p.sig, date: session.date, before, doneAtApply: session.exercises.reduce((n, e) => n + doneSets(e).length, 0), changes: p.changes };
+    pendingAdjust = null;
+    return { ok: true, message: `Changed ${p.changes.length} thing${p.changes.length === 1 ? "" : "s"} in today's workout` };
+  });
+}
+
+function undoAdjustment() {
+  return updateDB((db) => {
+    const a = db.adjust;
+    const session = todaysSession(db);
+    if (!a || !session || a.date !== session.date || session.status === "done") throw new Error("Nothing to undo");
+    const loggedNow = session.exercises.reduce((n, e) => n + doneSets(e).length, 0);
+    if (loggedNow !== a.doneAtApply) throw new Error("Sets were logged after the change, so it can't be undone");
+    session.exercises = a.before;
+    delete db.adjust;
+    return { ok: true, message: "Back to the workout as it was" };
+  });
+}
+
+/** Today's workout as the model sees it for a mid-workout change (lift names and set counts, no weights). */
+export function workoutContext(): string {
+  const plan = getTodayPlan();
+  if (!plan.exercises.length || plan.status === "done") return "There is no open workout today.";
+  const left = plan.exercises.reduce((m, e) => m + (e.totalSets - e.doneSets) * setMin(e.restSec), 0);
+  return `Workout in progress: ${plan.day}. Lifts in order, sets logged/planned: ${plan.exercises
+    .map((e) => `${e.name} ${e.doneSets}/${e.totalSets}${e.doneSets === e.totalSets ? " (finished)" : e.doneSets ? " (started)" : ""} [${e.equipment}; ${e.muscles}]`)
+    .join("; ")}. About ${Math.round(left)} min of work left. Logged sets never change; started lifts can only lose sets they haven't done.`;
+}
+
+// ── next_session_advice (query), apply_advice (mutation) ──
+
+function nextSessionAdvice() {
+  const db = loadDB();
+  const today = todaysSession(db);
+  const s = today?.status === "done" ? today : finishedSessions(db).at(-1);
+  if (!s) return { found: false, screenTitle: "Nothing to plan yet", subtitle: "Finish a workout first", day: "", lifts: [], stats: {}, applied: false, appliedLabel: "" };
+  const day = sessionDay(s);
+  const lifts = s.exercises
+    .filter((e) => doneSets(e).length)
+    .map((e) => {
+      const sets = doneSets(e);
+      const planned = day.exercises.find((p) => p.exerciseId === e.exerciseId);
+      const reps = planned?.reps ?? Math.max(...sets.map((x) => x.reps));
+      const step = planned?.step ?? liftDefaults(e.exerciseId, reps).step;
+      const top = Math.max(...sets.map((x) => x.kg));
+      const short = sets.filter((x) => x.reps < reps).length;
+      const allSets = sets.length >= (planned?.sets ?? sets.length);
+      const prev = lastPerformance(db, e.exerciseId, s.date);
+      const prevTop = prev ? Math.max(...prev.sets.map((x) => x.kg)) : null;
+      const prevShort = prev ? prev.sets.some((x) => x.reps < reps) : false;
+      let action: "add" | "repeat" | "deload";
+      let kg = top;
+      let reason: string;
+      if (!short && allSets) {
+        action = "add";
+        kg = top + step;
+        reason = `All ${sets.length} sets hit ${reps} reps`;
+      } else if (top > 0 && short && prevTop === top && prevShort && !prev?.session.deload) {
+        action = "deload";
+        const unit = step || 2.5;
+        kg = Math.round((top * 0.9) / unit) * unit;
+        reason = `Reps missed at ${fmtKg(top)} kg two sessions running`;
+      } else {
+        action = "repeat";
+        reason = short ? `${short} of ${sets.length} sets short of ${reps} reps` : `${sets.length} of ${planned?.sets} sets done`;
+      }
+      const bodyweight = kg <= 0;
+      return {
+        id: e.exerciseId,
+        name: getExercise(e.exerciseId).name,
+        action,
+        actionLabel: action === "add" ? (step > 0 ? `+${fmtKg(step)} kg` : "+1 rep") : action === "deload" ? "Deload" : "Repeat",
+        today: sets.map(fmtSet).join(", "),
+        target: `${planned?.sets ?? sets.length} × ${reps}`,
+        nextKg: kg,
+        nextLabel: bodyweight ? `BW × ${reps + (action === "add" && step === 0 ? 1 : 0)}` : `${fmtKg(kg)} kg × ${reps}`,
+        reason,
+      };
+    });
+  const count = (a: string) => lifts.filter((l) => l.action === a).length;
+  const applied = !!lifts.length && lifts.every((l) => db.targets?.[l.id]?.date === s.date && db.targets[l.id].kg === l.nextKg);
+  return {
+    found: true,
+    screenTitle: `Next ${day.name}`,
+    subtitle: `From ${weekdayName(s.date)}'s ${day.name} (${relativeDay(s.date, todayIso()).toLowerCase()})`,
+    day: day.name,
+    sessionDate: s.date,
+    lifts,
+    stats: {
+      add: { label: "Add weight", value: count("add"), hint: "Every set hit its reps", tone: count("add") ? "accent" : "default" },
+      repeat: { label: "Repeat", value: count("repeat"), hint: "Finish all reps first" },
+      deload: { label: "Deload", value: count("deload"), hint: "Reps missed twice in a row", tone: count("deload") ? "warn" : "default" },
+    },
+    applied,
+    appliedLabel: applied ? `Set: your next ${day.name} starts from these weights` : "",
+  };
+}
+
+function applyAdvice() {
+  const a = nextSessionAdvice();
+  if (!a.found || !a.lifts.length) throw new Error("Finish a workout first");
+  return updateDB((db) => {
+    db.targets = db.targets ?? {};
+    for (const l of a.lifts) db.targets[l.id] = { kg: l.nextKg, action: l.action, date: a.sessionDate! };
+    return { ok: true, message: `Next ${a.day}: ${a.lifts.length} lifts set` };
+  });
+}
+
 const wrap =
   <T,>(fn: (args: Args) => T) =>
   async (args: Record<string, unknown>) =>
@@ -1141,6 +1429,11 @@ export const toolProvider = {
   program_draft: wrap(programDraft),
   edit_program: wrap(editProgram),
   save_program: wrap(saveProgram),
+  plan_adjustment: wrap(planAdjustment),
+  apply_adjustment: wrap(applyAdjustment),
+  undo_adjustment: wrap(undoAdjustment),
+  next_session_advice: wrap(nextSessionAdvice),
+  apply_advice: wrap(applyAdvice),
 };
 
 /** Small summary for the home screen (no model involved). */

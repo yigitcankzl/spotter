@@ -74,4 +74,19 @@ export interface DB {
   program?: Program | null;
   /** program screen state: edits made by tapping, keyed by program name, and the last draft shown */
   draft?: { name: string; edits: ProgramEdit[]; last: Program | null };
+  /** next-session weights the lifter accepted on the "Next time" screen, per exercise id */
+  targets?: Record<string, { kg: number; action: "add" | "repeat" | "deload"; date: string }>;
+  /** the last mid-workout change that was applied today, with what it replaced (for Undo) */
+  adjust?: { sig: string; date: string; before: SessionExercise[]; doneAtApply: number; changes: AdjustChange[] };
+}
+
+/** One line of a mid-workout change, as shown on the AdjustCard. */
+export interface AdjustChange {
+  kind: "drop" | "swap" | "sets";
+  /** exercise id the change applies to, and the new one for a swap */
+  id: string;
+  to?: string;
+  sets?: number;
+  label: string;
+  detail: string;
 }

@@ -286,4 +286,58 @@ export const TOOL_SPECS: ToolSpec[] = [
     inputSchema: obj({}),
     outputSchema: obj({ ok: s("boolean"), message: s("string") }),
   },
+  {
+    name: "plan_adjustment",
+    description:
+      "A change to the workout in progress that YOU propose from the lifter's request; the app checks it against today's session and never touches logged sets. drop: lifts to skip. swap: [{from, to}] (leave out to and the app picks the closest alternative). sets: [{exercise, sets}] for fewer sets. avoid_equipment: e.g. 'bench' when it is taken (every lift not started that needs it is swapped). minutes: time left (lifts that don't fit are cut or dropped, in order). Pass the whole result to AdjustCard.",
+    inputSchema: obj({
+      request: s("string", "the lifter's words"),
+      drop: arr(exerciseRef),
+      swap: arr(obj({ from: exerciseRef, to: exerciseRef })),
+      sets: arr(obj({ exercise: exerciseRef, sets: s("number") })),
+      avoid_equipment: s("string"),
+      minutes: s("number"),
+    }),
+    outputSchema: obj({
+      screenTitle: SCREEN_TITLE,
+      subtitle: s("string"),
+      status: s("string", "proposed | applied | none"),
+      changes: arr(obj({ kind: s("string"), label: s("string"), detail: s("string") })),
+      keptLabel: s("string", "what stays: the logged sets"),
+      afterLabel: s("string", "lifts, sets and minutes left after the change"),
+      warnings: arr(s("string")),
+    }),
+  },
+  {
+    name: "apply_adjustment",
+    description: "MUTATION. Apply the change the plan_adjustment Query on screen shows. Called as Mutation(\"apply_adjustment\", {}).",
+    inputSchema: obj({}),
+    outputSchema: obj({ ok: s("boolean"), message: s("string") }),
+  },
+  {
+    name: "undo_adjustment",
+    description: "MUTATION. Put today's workout back as it was before the change. Called as Mutation(\"undo_adjustment\", {}).",
+    inputSchema: obj({}),
+    outputSchema: obj({ ok: s("boolean"), message: s("string") }),
+  },
+  {
+    name: "next_session_advice",
+    description:
+      "After a workout: for each lift of the last finished workout, the rule's call for next time (add weight when every set hit its reps, deload 10% after missing reps twice at the same weight, otherwise repeat), with the next weight and the reason. Pass the whole result to AdviceList.",
+    inputSchema: obj({}),
+    outputSchema: obj({
+      screenTitle: SCREEN_TITLE,
+      subtitle: s("string"),
+      day: s("string"),
+      lifts: arr(obj({ name: s("string"), action: s("string", "add | repeat | deload"), actionLabel: s("string"), today: s("string"), nextLabel: s("string"), reason: s("string") })),
+      stats: obj({ add: STAT, repeat: STAT, deload: STAT }),
+      applied: s("boolean"),
+    }),
+  },
+  {
+    name: "apply_advice",
+    description: "MUTATION. Make the next_session_advice weights the starting weights of the lifter's next workout. Called as Mutation(\"apply_advice\", {}).",
+    inputSchema: obj({}),
+    outputSchema: obj({ ok: s("boolean"), message: s("string") }),
+  },
 ];
