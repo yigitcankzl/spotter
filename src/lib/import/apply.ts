@@ -164,6 +164,10 @@ export function markDeloads(sessions: Session[]) {
   return sessions.filter((s) => s.deload).length;
 }
 
+/** A workout's fingerprint for merging: date, lifts and how many sets were done. */
+export const sessionSig = (s: Session) =>
+  `${s.date}|${s.exercises.map((e) => `${e.exerciseId}:${e.sets.filter((x) => x.done !== false).length}`).sort().join(",")}`;
+
 /**
  * Writes the import into the log. "replace" swaps out everything (the demo data, or the lifter's own
  * log when they ask); "merge" adds to their log and skips workouts already there (same id).
@@ -172,8 +176,9 @@ export function applyImport(p: ImportPreview, unit: Unit, mode: "replace" | "mer
   const { sessions, custom } = buildSessions(p, unit);
   return updateDB((db: DB) => {
     const keep = mode === "merge" && !db.demo ? db.sessions : [];
-    const have = new Set(keep.map((s) => s.id));
-    const added = sessions.filter((s) => !have.has(s.id));
+    // Same id, or the same day with the same lifts and set count (a Spotter export read back has new ids).
+    const have = new Set(keep.flatMap((s) => [s.id, sessionSig(s)]));
+    const added = sessions.filter((s) => !have.has(s.id) && !have.has(sessionSig(s)));
     db.demo = false;
     db.lifter = { ...db.lifter, name: mode === "merge" ? db.lifter.name : "" };
     db.sessions = [...keep, ...added].sort((a, b) => a.date.localeCompare(b.date));

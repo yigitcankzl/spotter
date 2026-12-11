@@ -7,7 +7,7 @@ register("./node-hooks.mjs", import.meta.url);
 const { parseCsv, sniffDelimiter } = await import("../src/lib/import/csv.ts");
 const { parseExport, parseWhen, parseDuration, num } = await import("../src/lib/import/formats.ts");
 const { matchExercise } = await import("../src/lib/import/match.ts");
-const { previewImport, buildSessions, markDeloads } = await import("../src/lib/import/apply.ts");
+const { previewImport, buildSessions, markDeloads, sessionSig } = await import("../src/lib/import/apply.ts");
 const { resolveInPlan } = await import("../src/lib/catalog.ts");
 const { toStrongCsv } = await import("../src/lib/export.ts");
 const { plateMath } = await import("../src/lib/plates.ts");
@@ -166,6 +166,14 @@ assert.equal(markDeloads(buildSessions(hevy, "lb").sessions), 0);
   const s = [at("2026-01-01", [100, 60, 40]), at("2026-01-08", [70, 42, 40]), at("2026-01-15", [100, 45, 40]), at("2026-01-22", [102, 60, 40])];
   markDeloads(s);
   assert.deepEqual(s.map((x) => !!x.deload), [false, true, false, false]);
+}
+
+// ── Reading an export back finds the same workouts ──
+{
+  const hevySessions = buildSessions(hevy, "lb").sessions;
+  const back = buildSessions(previewImport(toStrongCsv({ ...db, sessions: hevySessions }, "lb")), "lb").sessions;
+  const sigs = new Set(hevySessions.map(sessionSig));
+  assert.equal(back.filter((x) => sigs.has(sessionSig(x))).length, hevySessions.length);
 }
 
 // ── Names in today's plan win ──
