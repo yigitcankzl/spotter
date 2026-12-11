@@ -330,7 +330,7 @@ interface RecordLike {
 
 export function RecordListView({ records }: { records: RecordLike[] | null | undefined }) {
   const list = records ?? [];
-  if (!list.length) return <div className="list list--empty">No records yet.</div>;
+  if (!list.length) return <div className="list list--empty">No records to show here.</div>;
   return (
     <ul className="list">
       {list.map((r, i) => (
@@ -533,7 +533,7 @@ export function WorkoutSummaryView({ summary, onSave }: { summary: SummaryLike |
       <div className="stats sum__stats">
         <StatView label="Sets" value={summary.setsLabel} />
         <StatView label="Lifted" value={summary.volumeLabel} hint={summary.compareLabel} tone="accent" />
-        <StatView label={summary.prCount ? "New PRs" : "PRs"} value={summary.prCount ? summary.prCount : summary.prLabel} tone={summary.prCount ? "pr" : null} />
+        <StatView label={summary.prCount ? "New PRs" : "PRs"} value={summary.prCount ? summary.prCount : "None new"} hint={summary.prCount ? undefined : summary.prLabel} tone={summary.prCount ? "pr" : null} />
         <StatView label="Time" value={summary.minutesLabel} />
       </div>
       <div className="sum__table" role="table">

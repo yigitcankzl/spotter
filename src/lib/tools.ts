@@ -45,6 +45,22 @@ function dayByKey(key: string, name?: string): ProgramDay {
 }
 const sessionDay = (s: Session) => dayByKey(s.dayKey, s.dayName);
 
+/** A workout name without emoji or case ("Legs 🦵" and "legs" are the same workout). */
+const cleanName = (n: string) => n.replace(/[^\p{L}\p{N} '&()+\/-]/gu, "").replace(/\s+/g, " ").trim();
+
+/**
+ * Was session `s` the same workout as a day? Same program day, the same name (an imported "Push" and the
+ * program's "Push"), or mostly the same lifts. So a program built from imported history compares with it.
+ */
+function likeDay(s: Session, day: { key: string; name: string; exercises: { exerciseId: string }[] }) {
+  if (s.dayKey === day.key) return true;
+  if (cleanName(sessionDay(s).name).toLowerCase() === cleanName(day.name).toLowerCase()) return true;
+  const ids = new Set(day.exercises.map((e) => e.exerciseId));
+  if (ids.size < 2) return false;
+  const shared = s.exercises.filter((e) => ids.has(e.exerciseId) && doneSets(e).length).length;
+  return shared >= 2 && shared >= ids.size * 0.6;
+}
+
 function finishedSessions(db: DB) {
   return db.sessions.filter((s) => s.status === "done").sort((a, b) => a.date.localeCompare(b.date));
 }
@@ -129,7 +145,7 @@ function suggestLoadKg(db: DB, exerciseId: string, dayKey: string, reps: number,
       return { kg: target.kg, note: target.action === "deload" ? "Deload you set last time" : target.action === "add" ? "Next step you set last time" : "Repeat you set last time" };
   }
   const sameDay = db.sessions
-    .filter((s) => s.date < beforeIso && s.dayKey === dayKey && !s.deload)
+    .filter((s) => s.date < beforeIso && !s.deload && likeDay(s, dayByKey(dayKey)))
     .sort((a, b) => b.date.localeCompare(a.date));
   for (const s of sameDay) {
     const ex = s.exercises.find((e) => e.exerciseId === exerciseId);
@@ -199,7 +215,7 @@ function getTodayPlan(args: Args = {}) {
   // A fresh log has no program yet: an empty plan, and the app offers the program builder.
   const day = (existing ? sessionDay(existing) : nextDay(db)) ?? { key: "none", name: "No program yet", focus: "", weekday: -1, exercises: [] };
   const session = existing ?? plannedSession(db, day, t);
-  const lastSameDay = finishedSessions(db).filter((s) => s.dayKey === day.key && s.date < t).at(-1);
+  const lastSameDay = finishedSessions(db).filter((s) => s.date < t && likeDay(s, day)).at(-1);
 
   const exercises = session.exercises.map((ex) => {
     const info = getExercise(ex.exerciseId);
@@ -812,7 +828,7 @@ function workoutSummary() {
     return { found: false, status: "empty", title: "No sets yet", screenTitle: "No sets yet", subtitle: "Log a set on today's workout first", prs: [], lifts: [] };
   }
   const day = sessionDay(session);
-  const prev = finishedSessions(db).filter((s) => s.dayKey === session.dayKey && s.date < t).at(-1);
+  const prev = finishedSessions(db).filter((s) => s.date < t && !s.deload && likeDay(s, day)).at(-1);
   const sets = done.reduce((n, e) => n + doneSets(e).length, 0);
   const volume = sessionVolume(session);
   // Compare with the same lifts last time, so a half-finished workout isn't measured against a full one.
@@ -829,19 +845,36 @@ function workoutSummary() {
       : [];
   });
   const lifts = done.map((e) => {
-    const p = prev?.exercises.find((x) => x.exerciseId === e.exerciseId);
+    // Last time: this lift in the same workout, else the last time it was done at all (e.g. a swapped-in lift).
+    const same = prev?.exercises.find((x) => x.exerciseId === e.exerciseId && doneSets(x).length);
+    const any = same ? null : lastPerformance(db, e.exerciseId, t);
+    const pSets = same ? doneSets(same) : (any?.sets ?? []);
     const today = doneSets(e);
     const best = (xs: LoggedSet[]) => xs.reduce((a, b) => (e1rm(b.kg, b.reps) > e1rm(a.kg, a.reps) ? b : a));
-    const diff = p && doneSets(p).length ? r1(e1rm(best(today).kg, best(today).reps) - e1rm(best(doneSets(p)).kg, best(doneSets(p)).reps)) : null;
+    const diff = pSets.length ? r1(e1rm(best(today).kg, best(today).reps) - e1rm(best(pSets).kg, best(pSets).reps)) : null;
     return {
       name: getExercise(e.exerciseId).name,
       today: today.map(fmtSet).join(", "),
-      last: p && doneSets(p).length ? doneSets(p).map(fmtSet).join(", ") : "–",
-      change: diff === null ? "New" : diff === 0 ? "Same" : `${diff > 0 ? "+" : ""}${fmtKg(diff)} kg e1RM`,
+      last: pSets.length ? `${pSets.map(fmtSet).join(", ")}${any ? ` (${relativeDay(any.session.date, t).toLowerCase()})` : ""}` : "Not in your log before",
+      change: diff === null ? "First time" : diff === 0 ? "Same" : `${diff > 0 ? "+" : ""}${fmtKg(diff)} kg e1RM`,
       trend: diff === null ? "new" : diff > 0 ? "up" : diff < 0 ? "down" : "flat",
     };
   });
-  const minutes = Math.max(1, Math.round(((session.finishedAt ? Date.parse(session.finishedAt) : Date.now()) - Date.parse(session.startedAt)) / 60000));
+  // Time from the first logged set to the save (or now): what the lifter actually spent, however short.
+  const firstAt = Math.min(...done.flatMap((e) => doneSets(e).map((x) => (x.at ? Date.parse(x.at) : Infinity))), Date.parse(session.startedAt));
+  const endAt = session.finishedAt ? Date.parse(session.finishedAt) : Date.now();
+  const minutes = Math.max(0, Math.round((endAt - firstAt) / 60000));
+  const minutesLabel = minutes < 1 ? "Under a minute" : `${minutes} min`;
+  // No PR: say how close the best lift came instead of a bare "none".
+  const closest = done
+    .map((e) => {
+      const top = doneSets(e).reduce((a, b) => (e1rm(b.kg, b.reps) > e1rm(a.kg, a.reps) ? b : a));
+      const before = bestE1rm(db, e.exerciseId, t);
+      return { name: getExercise(e.exerciseId).name, pct: before > 0 && top.kg > 0 ? Math.round((e1rm(top.kg, top.reps) / before) * 100) : 0 };
+    })
+    .filter((x) => x.pct > 0)
+    .sort((a, b) => b.pct - a.pct)[0];
+  const noPr = closest ? `Closest: ${closest.name} at ${closest.pct}% of its best` : "First time for these lifts";
   return {
     found: true,
     status: session.status === "done" ? "saved" : "open",
@@ -854,17 +887,18 @@ function workoutSummary() {
     lifts,
     volumeKg: volume,
     volumeLabel: `${volume.toLocaleString("en-US")} kg`,
-    compareLabel: prevVolume ? (pct === 0 ? `Same as last ${day.name}` : `${pct > 0 ? "+" : ""}${pct}% vs last ${day.name}`) : `First ${day.name}`,
+    compareLabel: prevVolume ? (pct === 0 ? `Same as last ${day.name}` : `${pct > 0 ? "+" : ""}${pct}% vs last ${day.name}`) : prev ? `Different lifts from last ${day.name}` : `First ${day.name}`,
     minutes,
-    minutesLabel: `${minutes} min`,
+    minutesLabel,
     prs,
     prCount: prs.length,
-    prLabel: prs.length ? `${prs.length} new PR${prs.length > 1 ? "s" : ""}` : "No PRs today",
+    prLabel: prs.length ? `${prs.length} new PR${prs.length > 1 ? "s" : ""}` : noPr,
+    prEmpty: noPr,
     stats: {
       sets: { label: "Sets", value: `${sets} sets`, hint: day.name },
-      volume: { label: "Lifted", value: `${volume.toLocaleString("en-US")} kg`, hint: prevVolume ? (pct === 0 ? `Same as last ${day.name}` : `${pct > 0 ? "+" : ""}${pct}% vs last ${day.name}`) : `First ${day.name}`, tone: "accent" },
-      prs: { label: "PRs today", value: prs.length, hint: prs.length ? "Best e1RM beaten" : "None today", tone: prs.length ? "pr" : "default" },
-      minutes: { label: "Time", value: `${minutes} min`, hint: session.status === "done" ? "Start to save" : "Since the first set" },
+      volume: { label: "Lifted", value: `${volume.toLocaleString("en-US")} kg`, hint: prevVolume ? (pct === 0 ? `Same as last ${day.name}` : `${pct > 0 ? "+" : ""}${pct}% vs last ${day.name}`) : prev ? `Different lifts from last ${day.name}` : `First ${day.name}`, tone: "accent" },
+      prs: { label: "PRs today", value: prs.length, hint: prs.length ? "Best e1RM beaten" : noPr, tone: prs.length ? "pr" : "default" },
+      minutes: { label: "Time", value: minutesLabel, hint: session.status === "done" ? "First set to save" : "Since the first set" },
     },
   };
 }
@@ -881,7 +915,7 @@ function sessionDetail(args: Args) {
   const s = list[ago];
   if (!s) return { found: false, title: "No workouts yet", screenTitle: "No workouts yet", subtitle: "", lifts: [] };
   const day = sessionDay(s);
-  const prev = list.slice(ago + 1).find((x) => x.dayKey === s.dayKey);
+  const prev = list.slice(ago + 1).find((x) => likeDay(x, day));
   const sets = s.exercises.reduce((n, e) => n + doneSets(e).length, 0);
   const volume = sessionVolume(s);
   const minutes = s.finishedAt ? Math.round((Date.parse(s.finishedAt) - Date.parse(s.startedAt)) / 60000) : null;
@@ -1184,7 +1218,7 @@ export function historyContext(db = loadDB()): string {
   const recent = done.filter((s) => daysBetween(s.date, last) < 56);
   const weeks = Math.min(8, Math.max(1, (daysBetween(recent[0].date, last) + 1) / 7));
   // Workout names as day names, without emoji ("Legs 🦵" -> "Legs").
-  const clean = (n: string) => n.replace(/[^\p{L}\p{N} '&()+\/-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 40) || "Workout";
+  const clean = (n: string) => cleanName(n).slice(0, 40) || "Workout";
   const byDay = new Map<string, Session[]>();
   for (const s of recent) byDay.set(clean(sessionDay(s).name), [...(byDay.get(clean(sessionDay(s).name)) ?? []), s]);
   const custom = new Set<string>();
