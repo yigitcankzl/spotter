@@ -2,15 +2,15 @@
   "root": "Screen",
   "components": {
     "Screen": {
-      "signature": "Screen(title: any, subtitle?: any, children: (Columns | Section | StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide | MovementSketch)[])",
+      "signature": "Screen(title: any, subtitle?: any, children: (Columns | Section | StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide | MovementSketch | PlateMath)[])",
       "description": "The whole app screen. title is short (2-4 words), subtitle is one short line."
     },
     "Columns": {
-      "signature": "Columns(main: (Section | StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide | MovementSketch)[], side: (Section | StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide | MovementSketch)[])",
+      "signature": "Columns(main: (Section | StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide | MovementSketch | PlateMath)[], side: (Section | StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide | MovementSketch | PlateMath)[])",
       "description": "Two columns on a wide screen (main ~2/3, side ~1/3), stacked on a phone. Use it when a screen has one big block (chart, exercise list, table) plus stats or controls that belong beside it."
     },
     "Section": {
-      "signature": "Section(title?: string, children: (StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide | MovementSketch)[])",
+      "signature": "Section(title?: string, children: (StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide | MovementSketch | PlateMath)[])",
       "description": "A titled group on the screen."
     },
     "StatRow": {
@@ -96,6 +96,10 @@
     "MovementSketch": {
       "signature": "MovementSketch(exercise: string, size?: \"small\" | \"large\")",
       "description": "Ink drawing of how a lift moves (start and end pose, animated). exercise = the lift's name. SetLogger, SwapList, FormGuide, RecordList and ExerciseCard already draw it, so use it only on other screens, e.g. a Columns comparison of two lifts. size: \"small\" or \"large\" (default)."
+    },
+    "PlateMath": {
+      "signature": "PlateMath(weight: any, title?: string)",
+      "description": "Drawn plate calculator for a barbell: the plates to load on each side for a weight, with the lifter's own bar and plates, e.g. \"20 kg bar + 20 + 10 + 2.5 each side\". weight = a weight number from a tool (already in the lifter's unit), e.g. ex.suggestedKg or ex.sets[0].kg from get_today_plan; never typed by you. title: optional short label (\"Set 1\")."
     }
   },
   "componentGroups": [
@@ -120,7 +124,8 @@
         "SetLogger",
         "RestTimer",
         "SwapList",
-        "WorkoutSummary"
+        "WorkoutSummary",
+        "PlateMath"
       ],
       "notes": [
         "- SetLogger and SwapList write to a $binding and then run an action; see the patterns below for the exact wiring."
@@ -227,6 +232,9 @@
       },
       "MovementSketch": {
         "$ref": "#/$defs/MovementSketch"
+      },
+      "PlateMath": {
+        "$ref": "#/$defs/PlateMath"
       }
     },
     "required": [
@@ -253,7 +261,8 @@
       "WorkoutSummary",
       "SessionDetail",
       "FormGuide",
-      "MovementSketch"
+      "MovementSketch",
+      "PlateMath"
     ],
     "additionalProperties": false,
     "$defs": {
@@ -334,6 +343,9 @@
                 },
                 {
                   "$ref": "#/$defs/MovementSketch"
+                },
+                {
+                  "$ref": "#/$defs/PlateMath"
                 }
               ]
             }
@@ -418,6 +430,9 @@
                 },
                 {
                   "$ref": "#/$defs/MovementSketch"
+                },
+                {
+                  "$ref": "#/$defs/PlateMath"
                 }
               ]
             }
@@ -491,6 +506,9 @@
                 },
                 {
                   "$ref": "#/$defs/MovementSketch"
+                },
+                {
+                  "$ref": "#/$defs/PlateMath"
                 }
               ]
             }
@@ -575,6 +593,9 @@
                 },
                 {
                   "$ref": "#/$defs/MovementSketch"
+                },
+                {
+                  "$ref": "#/$defs/PlateMath"
                 }
               ]
             }
@@ -970,6 +991,20 @@
         ],
         "additionalProperties": false,
         "description": "Ink drawing of how a lift moves (start and end pose, animated). exercise = the lift's name. SetLogger, SwapList, FormGuide, RecordList and ExerciseCard already draw it, so use it only on other screens, e.g. a Columns comparison of two lifts. size: \"small\" or \"large\" (default)."
+      },
+      "PlateMath": {
+        "type": "object",
+        "properties": {
+          "weight": {},
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "weight"
+        ],
+        "additionalProperties": false,
+        "description": "Drawn plate calculator for a barbell: the plates to load on each side for a weight, with the lifter's own bar and plates, e.g. \"20 kg bar + 20 + 10 + 2.5 each side\". weight = a weight number from a tool (already in the lifter's unit), e.g. ex.suggestedKg or ex.sets[0].kg from get_today_plan; never typed by you. title: optional short label (\"Set 1\")."
       }
     }
   }
