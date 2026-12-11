@@ -24,7 +24,29 @@ function getClient() {
 
 let calls = 0;
 
+// ponytail: in-memory limits per server instance; a shared store (KV/Redis) if the demo gets real traffic.
+const PER_IP = Number(process.env.SPOTTER_LIMIT_PER_IP_HOUR || 40);
+const PER_HOUR = Number(process.env.SPOTTER_LIMIT_PER_HOUR || 400);
+const HOUR = 3_600_000;
+const seen = new Map<string, number[]>();
+let recent: number[] = [];
+function limited(req: Request): string | null {
+  const now = Date.now();
+  const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "local";
+  const mine = (seen.get(ip) || []).filter((t) => now - t < HOUR);
+  recent = recent.filter((t) => now - t < HOUR);
+  if (mine.length >= PER_IP) return "You've asked a lot this hour. Try again later; workout mode and pinned screens still work.";
+  if (recent.length >= PER_HOUR) return "The demo is busy right now. Try again in a few minutes; workout mode and pinned screens still work.";
+  mine.push(now);
+  recent.push(now);
+  seen.set(ip, mine);
+  if (seen.size > 5000) seen.clear();
+  return null;
+}
+
 export async function POST(req: Request) {
+  const busy = limited(req);
+  if (busy) return Response.json({ error: busy }, { status: 429 });
   let body: { question?: unknown; current?: unknown; todayLabel?: unknown; program?: unknown; retry?: unknown; kind?: unknown; workout?: unknown };
   try {
     body = await req.json();
