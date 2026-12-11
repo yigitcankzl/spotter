@@ -711,7 +711,10 @@ function listRecentSessions(args: Args) {
 function searchExercises(args: Args) {
   const q = str(args.query).toLowerCase().trim();
   const muscle = str(args.muscle).toLowerCase().trim();
-  const equipment = str(args.equipment).toLowerCase().trim();
+  // One kind of equipment or several ("machine, cable, bodyweight"): a lift with any of them.
+  const equipment = (Array.isArray(args.equipment) ? args.equipment.map(String) : str(args.equipment).split(/,|\/|\bor\b|\band\b/))
+    .map((x) => x.toLowerCase().trim().replace(/s$/, ""))
+    .filter(Boolean);
   // One pattern or several ("squat, lunge" or an array).
   const exclude = (Array.isArray(args.exclude_pattern) ? args.exclude_pattern.map(String) : str(args.exclude_pattern).split(/[,|]/))
     .map((x) => x.toLowerCase().trim())
@@ -721,7 +724,7 @@ function searchExercises(args: Args) {
   const words = q.split(/\s+/).filter(Boolean);
   const results = CATALOG.filter((e) => {
     if (muscle && ![...e.primary].some((m) => m.toLowerCase() === muscle || (muscle === "back" && (m === "Lats" || m === "Traps")))) return false;
-    if (equipment && !e.equipment.some((x) => x.toLowerCase().includes(equipment))) return false;
+    if (equipment.length && !equipment.some((want) => e.equipment.some((x) => x.toLowerCase().includes(want)))) return false;
     if (exclude.some((x) => (e.pattern ?? "").toLowerCase().includes(x))) return false;
     if (hurts(e, pain)) return false;
     if (words.length) {
