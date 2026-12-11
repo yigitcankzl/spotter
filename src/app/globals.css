@@ -2833,6 +2833,7 @@ a {
 }
 .wm__step small { font-family: var(--hand); font-size: 13px; color: var(--ink-3); }
 .wm__step.is-disabled input { border-bottom-color: transparent; }
+.wm__step input.is-long { font-size: 22px; }
 .wm__tick {
   position: relative;
   isolation: isolate;
@@ -2957,11 +2958,16 @@ a {
     box-shadow: var(--shadow);
     filter: url(#rough);
   }
+  .wm__sketch > .sk { --sk-size: 240px !important; --sk-bg: var(--sheet); }
+}
+/* One line per set only when the page is wide enough for it (not while the change card narrows it),
+   so the kg field never clips "32.5". */
+.wm__sets { container-type: inline-size; }
+@container (min-width: 640px) {
   .wm__set {
     grid-template-columns: 36px 120px 1fr 72px;
     grid-template-areas: "n prev steps tick";
   }
-  .wm__sketch > .sk { --sk-size: 240px !important; --sk-bg: var(--sheet); }
 }
 
 /* ── Less chat: the question is a small "asked" line; changing a screen is an explicit action ── */

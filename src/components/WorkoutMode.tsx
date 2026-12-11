@@ -579,6 +579,7 @@ function Stepper({ label, unit, value, step, disabled, blank, onChange }: { labe
       <label>
         <input
           inputMode="decimal"
+          className={text.length > 4 ? "is-long" : undefined}
           aria-label={label}
           value={text}
           placeholder={blank ? "pick" : undefined}
