@@ -1264,6 +1264,8 @@ function proposeChanges(db: DB, session: Session, args: Args) {
   const warnings: string[] = [];
   const done = (e: SessionExercise) => doneSets(e).length;
   const changed = (id: string) => changes.some((c) => c.id === id);
+  // Lifts already in the workout or picked by an earlier swap: two lifts never become the same one.
+  const taken = () => [...ids, ...changes.flatMap((c) => (c.to ? [c.to] : []))];
   const find = (name: unknown) => {
     const x = resolveInPlan(str(name), ids);
     const e = x ? session.exercises.find((s) => s.exerciseId === x.id) : undefined;
@@ -1299,7 +1301,7 @@ function proposeChanges(db: DB, session: Session, args: Args) {
     if (!e) continue;
     let to = o.to ? resolveExercise(str(o.to)) : null;
     if (o.to && !to) warnings.push(`${str(o.to)} isn't in the exercise catalog`);
-    if (to && ids.includes(to.id)) {
+    if (to && taken().includes(to.id)) {
       warnings.push(`${to.name} is already in today's workout`);
       to = null;
     }
@@ -1308,7 +1310,7 @@ function proposeChanges(db: DB, session: Session, args: Args) {
       drop(e, "Not started");
       continue;
     }
-    const pick = to ?? alternativesFor(e.exerciseId, ids, 1)[0] ?? null;
+    const pick = to ?? alternativesFor(e.exerciseId, taken(), 1)[0] ?? null;
     swap(e, pick, pick ? `${getExercise(pick.id).primary.join(" · ")} · ${getExercise(pick.id).equipment.join(", ")}` : "");
   }
   for (const w of list(args.sets)) {
@@ -1320,7 +1322,7 @@ function proposeChanges(db: DB, session: Session, args: Args) {
   if (avoid) {
     for (const e of session.exercises) {
       if (done(e) || changed(e.exerciseId) || !getExercise(e.exerciseId).equipment.some((x) => x.toLowerCase().includes(avoid))) continue;
-      const alt = alternativesFor(e.exerciseId, ids, 8).find((a) => !a.equipment.toLowerCase().includes(avoid));
+      const alt = alternativesFor(e.exerciseId, taken(), 8).find((a) => !a.equipment.toLowerCase().includes(avoid));
       swap(e, alt ?? null, alt ? `No ${avoid} needed · ${alt.equipment}` : "");
     }
   }
