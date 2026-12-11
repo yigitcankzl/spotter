@@ -56,6 +56,24 @@ const norm = (s: string) =>
  * Resolve what a person (or the model) calls a lift to a catalog entry.
  * Prefers lifts the user actually trains, so "bench" means Bench Press, not Decline Bench Press.
  */
+/**
+ * A lift named in a request about today's workout: today's lifts win ("swap squats" on a day with
+ * Front Squat means Front Squat, not the catalog's Back Squat). Falls back to the whole catalog.
+ */
+export function resolveInPlan(query: string, planIds: string[]): CatalogExercise | null {
+  const global = resolveExercise(query, planIds);
+  if (!global || planIds.includes(global.id)) return global;
+  // norm drops plural s on both sides ("squats" and "Front Squat" share "squat").
+  const words = norm(query)
+    .split(" ")
+    .filter((w) => w.length > 1);
+  if (!words.length) return global;
+  const today = planIds.map((id) => getExercise(id));
+  const named = today.filter((e) => words.every((w) => norm(e.name).split(" ").includes(w)));
+  // Several of today's lifts match: the one that moves like the catalog's pick first, then plan order.
+  return named.find((e) => !!global.pattern && e.pattern === global.pattern) ?? named[0] ?? global;
+}
+
 export function resolveExercise(query: string, preferIds: string[] = []): CatalogExercise | null {
   if (!query) return null;
   const direct = BY_ID.get(query) ?? CATALOG.find((e) => e.name.toLowerCase() === query.toLowerCase());

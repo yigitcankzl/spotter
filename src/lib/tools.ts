@@ -1,6 +1,6 @@
 // Client-side tools for OpenUI Query()/Mutation(). Every number a screen shows comes from here.
 
-import { CATALOG, MUSCLE_GROUPS, getExercise, resolveExercise } from "./catalog";
+import { CATALOG, MUSCLE_GROUPS, getExercise, resolveExercise, resolveInPlan } from "./catalog";
 import { addDays, daysBetween, isoDate, mondayOf, parseDate, relativeDay, shortDate, weekdayName } from "./dates";
 import { PROGRAM, PROGRAM_NAME, activeProgram, programExerciseIds, spreadWeekdays, type ProgramDay } from "./program";
 import { emitSetLogged, loadDB, updateDB } from "./store";
@@ -294,7 +294,7 @@ function getTodayPlan(args: Args = {}) {
 function logSet(args: Args) {
   const set = (args.set ?? args) as Args | null;
   if (!set || typeof set !== "object") throw new Error("log_set needs {set: {exercise, index, kg, reps}}");
-  const exercise = resolveExercise(str(set.exercise), todaysSession(loadDB())?.exercises.map((e) => e.exerciseId) ?? progIds());
+  const exercise = resolveInPlan(str(set.exercise), todaysSession(loadDB())?.exercises.map((e) => e.exerciseId) ?? progIds());
   if (!exercise) throw new Error(`Unknown exercise: ${str(set.exercise)}`);
   const index = Math.max(0, Math.floor(num(set.index, 0)));
   const kg = Math.max(0, num(set.kg, 0));
@@ -347,7 +347,7 @@ function bestE1rm(db: DB, exerciseId: string, beforeIso?: string) {
 
 function swapExercise(args: Args) {
   const a = (args.swap && typeof args.swap === "object" ? args.swap : args) as Args;
-  const from = resolveExercise(str(a.from), todaysSession(loadDB())?.exercises.map((e) => e.exerciseId) ?? progIds());
+  const from = resolveInPlan(str(a.from), todaysSession(loadDB())?.exercises.map((e) => e.exerciseId) ?? progIds());
   const to = resolveExercise(str(a.to));
   if (!from || !to) throw new Error("swap_exercise needs {from, to} exercise names");
   return updateDB((db) => {
@@ -781,7 +781,7 @@ function swapOptions(args: Args) {
   const next = nextDay(db);
   const plan = todaysSession(db) ?? (next ? plannedSession(db, next, todayIso()) : { exercises: [] as SessionExercise[] });
   const ids = plan.exercises.map((e) => e.exerciseId);
-  const from = resolveExercise(str(args.exercise), ids);
+  const from = resolveInPlan(str(args.exercise), ids);
   if (!from) return { found: false, from: { name: str(args.exercise) }, options: [], subtitle: "" };
   const inToday = plan.exercises.find((e) => e.exerciseId === from.id);
   const options = alternativesFor(from.id, ids, Math.min(8, Math.max(2, num(args.limit, 5))));
@@ -1208,7 +1208,7 @@ function proposeChanges(db: DB, session: Session, args: Args) {
   const done = (e: SessionExercise) => doneSets(e).length;
   const changed = (id: string) => changes.some((c) => c.id === id);
   const find = (name: unknown) => {
-    const x = resolveExercise(str(name), ids);
+    const x = resolveInPlan(str(name), ids);
     const e = x ? session.exercises.find((s) => s.exerciseId === x.id) : undefined;
     if (!e) warnings.push(`${str(name) || "That lift"} isn't in today's workout`);
     return e;
