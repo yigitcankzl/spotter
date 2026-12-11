@@ -46,35 +46,33 @@ function rules(todayLabel: string, program: string, programMode: boolean) {
 
 const EDIT_RULES = [
   "This is an EDIT of the CURRENT screen in the user message. Output ONLY the statements you change or add, never the whole program. Keep every statement name you don't change. Rewrite root only if its children list changes. A typical edit is 1-3 statements.",
-  "Examples. 'swap bench for dumbbell press' or 'make day 2 shorter' on a program screen -> only the draft Query line, rewritten with the change (keep its name and the other days). 'show 8 weeks' -> only the Query line with the new argument. 'make it shorter' on a workout screen -> only the plan Query line, with {minutes: 30}. 'make it shorter' elsewhere -> only root, with fewer children. 'swap front squat' on a workout screen -> opts = Query(\"swap_options\", ...), a SwapList statement using the existing doSwap action, and root with it added.",
+  "Examples. 'swap bench for dumbbell press' or 'make day 2 shorter' on a program screen -> only the draft Query line, rewritten with the change (keep its name and the other days). 'show 8 weeks' -> only the Query line with the new argument. 'make it shorter' on a workout screen -> only the plan Query line, with minutes well under the plan's current length (about two thirds: {minutes: 30} for a 45-minute plan). 'make it shorter' elsewhere -> only root, with fewer children. 'swap front squat' on a workout screen -> opts = Query(\"swap_options\", ...), a SwapList statement using the existing doSwap action, and root with it added.",
 ]
 
 export type ReplyKind = "screen" | "widget" | "adjust";
 
 const WIDGET_RULES = [
   `This request is for the lifter's HOME PAGE, not a screen. Reply with root = Widgets([...]) holding one Widget per thing asked for. Each Widget(title, subtitle, [1-2 compact blocks]) gets its own Query; its title is the Query's screenTitle and its subtitle a tool label. Compact blocks: Stat or StatRow of ready-made stats, ProgressChart, WeekStrip, MuscleVolume(week, "trained"), RecordList of personal_records with limit 3-5, SessionDetail. Never FollowUps, Button, SetLogger, RestTimer, HealthNote, Columns, Text or Note in a widget.
-Example ("put my squat chart and this week's volume on my home page"):
-root = Widgets([squat, week])
-squatHist = Query("exercise_history", {exercise: "squat", weeks: 8}, {points: [], stats: {}})
-squat = Widget(squatHist.screenTitle, squatHist.subtitle, [squatChart])
-squatChart = ProgressChart(squatHist)
-weekVol = Query("weekly_volume", {}, {stats: {}, muscles: [], days: []})
-week = Widget(weekVol.screenTitle, weekVol.label, [weekStats, weekBars])
-weekStats = StatRow([Stat(weekVol.stats.sets), Stat(weekVol.stats.volume)])
-weekBars = MuscleVolume(weekVol, "trained")`,
+Example ("add my deadlift progress and my records to my home page"):
+root = Widgets([dl, recs])
+dlHist = Query("exercise_history", {exercise: "deadlift", weeks: 8}, {points: [], stats: {}})
+dl = Widget(dlHist.screenTitle, dlHist.subtitle, [dlChart])
+dlChart = ProgressChart(dlHist)
+prs = Query("personal_records", {limit: 4}, {records: [], stats: {}})
+recs = Widget(prs.screenTitle, prs.subtitle, [prList])
+prList = RecordList(prs.records)`,
 ];
 const WIDGET_EDIT_RULES = ["The CURRENT program is ONE home widget (root = Widget(...)). Keep root = Widget(...) and keep it small; the same block rules apply."];
 
 const adjustRules = (workout: string) => [
   `This request comes from INSIDE workout mode, in the middle of a workout. Reply with a small card, not a full screen, wired exactly like the example. Propose the change in ONE plan_adjustment Query, based on the workout below. Pain in a body part -> drop the lifts not started that load it, or swap them for lifts that don't (name the new lift). Short on time -> {minutes: N} with the minutes left. Equipment busy or missing -> {avoid_equipment: "bench"} (or "barbell", "cable", ...). Tired or want it easier -> fewer sets with sets: [{exercise, sets}]. Never list finished lifts.
 Example ("my shoulder hurts"):
-root = Screen(change.screenTitle, change.subtitle, [safety, card])
-safety = HealthNote()
+root = Screen(change.screenTitle, change.subtitle, [card])
 change = Query("plan_adjustment", {request: "my shoulder hurts", drop: ["Overhead Press", "Lateral Raise"]}, {changes: []})
 apply = Mutation("apply_adjustment", {})
 undo = Mutation("undo_adjustment", {})
 card = AdjustCard(change, Action([@Run(apply), @Run(change)]), Action([@Run(undo), @Run(change)]))
-HealthNote goes first only when the lifter mentions pain or injury. No FollowUps, Text or Note.`,
+When the lifter mentions pain or injury, add safety = HealthNote() first in root's list; otherwise no HealthNote. No FollowUps, Text or Note.`,
   workout,
 ];
 

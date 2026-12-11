@@ -205,6 +205,8 @@ const TITLED_TOOLS = ["program_draft", "exercise_history", "weekly_volume", "per
  */
 export function useToolTitle(program: string): string {
   const titled = [...program.matchAll(/^\s*(\w+)\s*=\s*Query\("([\w_]+)"/gm)].filter(([, , tool]) => TITLED_TOOLS.includes(tool));
+  // A widget titled with a tool's program-day field (last.title is "Upper B") gets that tool's screen title.
+  for (const [, q] of titled) program = program.replace(new RegExp(`(=\\s*Widget\\()\\s*${q}\\.title\\b`, "g"), `$1${q}.screenTitle`);
   if (titled.length !== 1 || /Query\("get_today_plan"/.test(program)) return program;
   const q = titled[0][1];
   // A typed title, or the tool's program-day field (last.title is "Upper B", not a screen title).
@@ -239,6 +241,9 @@ export const TOOL_NAMES = [
   "swap_options", "workout_summary", "session_detail", "form_guide", "log_set", "swap_exercise", "finish_workout",
   "program_draft", "edit_program", "save_program", "plan_adjustment", "apply_adjustment", "undo_adjustment", "next_session_advice", "apply_advice",
 ];
+
+/** Follow-up chips that are really button presses. */
+const ACTION_WORDS = /^\s*(apply|save|finish|undo|use this program|start (my )?workout)\b/i;
 
 /** What a reply is for. A widget lives on the home page; an adjust card lives inside workout mode. */
 export type GuardKind = "screen" | "widget" | "adjust";
@@ -301,6 +306,7 @@ export function guardProgram(program: string, question: string, base = "", final
   const allowHealth = PAIN.test(question) || /HealthNote\(/.test(base);
   const hasOwnFinish = /\b(WorkoutProgress|WorkoutSummary|ProgramEditor)\(/.test(all);
   const drop = new Set<string>();
+  const rewrite = new Map<string, string>();
 
   for (const st of stmts) {
     const name = statementNames(st)[0];
@@ -321,13 +327,27 @@ export function guardProgram(program: string, question: string, base = "", final
     else if (comp === "HealthNote" && !allowHealth) why = "HealthNote without pain";
     else if (comp === "Button" && hasOwnFinish && /^\s*"[^"]*\b(finish|save|done)\b/i.test(top.args)) why = "a second Finish or Save button";
     if (!why && kind === "widget" && NOT_IN_WIDGET.includes(comp)) why = `${comp} in a home widget`;
+    // The rest timer belongs next to the set list; on other screens it would only float over them.
+    if (!why && comp === "RestTimer" && !/\bSetLogger\(/.test(all)) why = "RestTimer without a set list";
+    if (!why && comp === "FollowUps") {
+      // A follow-up that repeats a button ("Apply to my program") would send it as a question.
+      const keep = lits.filter((l) => !ACTION_WORDS.test(l));
+      if (!keep.length) why = "FollowUps that only repeat buttons";
+      else if (keep.length < lits.length) {
+        rewrite.set(name, st.replace(/\[[^\]]*\]/, `[${keep.map((l) => `"${l}"`).join(", ")}]`));
+        removed.push(`${name}: follow-ups that repeat a button`);
+      }
+    }
     if (why) {
       drop.add(name);
       removed.push(`${name}: ${why}`);
     }
   }
 
-  let out = stmts.filter((st) => !drop.has(statementNames(st)[0] ?? "")).join("\n");
+  let out = stmts
+    .filter((st) => !drop.has(statementNames(st)[0] ?? ""))
+    .map((st) => rewrite.get(statementNames(st)[0] ?? "") ?? st)
+    .join("\n");
   for (const name of drop) out = dropRef(out, name);
 
   // Actions: keep only steps that run a defined Query/Mutation or talk to the assistant.
@@ -382,10 +402,17 @@ export function splitWidgets(program: string): string[] {
   if (/^root\s*=\s*Widget\(/.test(root)) return [program];
   const kids = root.match(/^root\s*=\s*Widgets\(\s*\[([^\]]*)\]/)?.[1];
   if (!kids) return [];
-  return kids
+  const widgetNames = stmts.filter((st) => /^\w+\s*=\s*Widget\(/.test(st)).map((st) => statementNames(st)[0]);
+  const uses = (w: string, name: string) => new RegExp(`[\\[,(]\\s*${name}\\s*[,\\])]`).test((byName.get(w) ?? "").replace(/^[^=]*=/, ""));
+  // The model sometimes lists a widget's block (the chart) instead of the widget: take the widget that holds it.
+  // A widget it wrote but never listed is kept too.
+  const picked = kids
     .split(",")
     .map((x) => x.trim())
-    .filter((kid) => /^\w+\s*=\s*Widget\(/.test(byName.get(kid) ?? ""))
+    .map((kid) => (widgetNames.includes(kid) ? kid : widgetNames.find((w) => uses(w, kid))))
+    .filter((x): x is string => !!x);
+  for (const w of widgetNames) if (!picked.includes(w) && !widgetNames.some((o) => o !== w && uses(o, w))) picked.push(w);
+  return [...new Set(picked)]
     .map((kid) => {
       const need = new Set<string>();
       const queue = [kid];
