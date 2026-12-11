@@ -140,7 +140,12 @@ export function adoptOrphans(program: string): string {
   if (!unplaced.length) return text;
   const i = out.findIndex((l) => /^root\s*=/.test(l));
   if (i < 0 || !/\]\s*\)\s*$/.test(out[i])) return text;
-  out[i] = out[i].replace(/\]\s*\)\s*$/, `${/\[\s*$/.test(out[i].replace(/\]\s*\)\s*$/, "")) ? "" : ", "}${unplaced.join(", ")}])`);
+  // A safety note the model forgot to place goes first; everything else at the end.
+  const isHealth = (name: string) => new RegExp(`^${name}\\s*=\\s*HealthNote\\(`, "m").test(text);
+  const first = unplaced.filter(isHealth);
+  const last = unplaced.filter((n) => !isHealth(n));
+  if (last.length) out[i] = out[i].replace(/\]\s*\)\s*$/, `${/\[\s*$/.test(out[i].replace(/\]\s*\)\s*$/, "")) ? "" : ", "}${last.join(", ")}])`);
+  if (first.length) out[i] = out[i].replace(/\[\s*/, (m) => `[${first.join(", ")}${/\[\s*\]/.test(out[i]) ? "" : ", "}`);
   return out.join("\n");
 }
 
@@ -209,7 +214,7 @@ export function refreshPlanAfterSwap(program: string): string {
 }
 
 /** Tools whose result carries a screenTitle. */
-const TITLED_TOOLS = ["exercise_history", "weekly_volume", "personal_records", "session_detail", "workout_summary", "search_exercises", "swap_options", "form_guide"];
+const TITLED_TOOLS = ["program_draft", "exercise_history", "weekly_volume", "personal_records", "session_detail", "workout_summary", "search_exercises", "swap_options", "form_guide"];
 
 /**
  * The title is data when one tool answers the screen: a literal title the model typed is replaced
@@ -234,3 +239,132 @@ export const listSectionChild = (program: string) =>
 /** Small structural repairs applied to every model reply before rendering. */
 export const repairProgram = (program: string) =>
   refreshPlanAfterSwap(adoptOrphans(useToolTitle(fixPlanTitle(listSectionChild(hoistQueries(program))))));
+
+// ── Guardrails: checks on every model reply before it is shown ──
+
+/** Line the server sends when the model fails mid-reply (provider error or timeout). */
+export const STREAM_ERROR = "#spotter-error ";
+
+const PAIN = /\b(hurts?|hurting|pain\w*|injur\w*|sore|ache|aching|tweak\w*|strain\w*|sprain\w*|rehab|niggle|tendon\w*|tendinitis|surgery|physio)\b/i;
+/** A training number typed as text: "120 kg", "3 sets", "+5%", "5x5". */
+const TRAINING_NUMBER = /\d\s*(kg|kgs|lbs?|reps?|sets?|%|rm\b|e1rm|sessions?|workouts?|weeks?|min|minutes)\b|\d\s*[x×]\s*\d|\b\d{2,}\b/i;
+/** Coaching in the model's own words. Technique comes only from form_guide. */
+const COACHING = /\b(keep (your|the|a)|make sure|focus on|try to|brace|engage|squeeze|tuck|retract|drive through|push through|don'?t let|warm up|stretch|ice it|rest it|cue|you should|be sure to|avoid)\b/i;
+
+/** Tool names the app runs; anything else is an invalid Query or Mutation. */
+export const TOOL_NAMES = [
+  "get_today_plan", "list_recent_sessions", "exercise_history", "personal_records", "weekly_volume", "search_exercises", "exercise_info",
+  "swap_options", "workout_summary", "session_detail", "form_guide", "log_set", "swap_exercise", "finish_workout",
+  "program_draft", "edit_program", "save_program",
+];
+
+/** Positions of the top-level calls `Name(...)` in one statement, with their string-literal args. */
+function calls(stmt: string, names: string[]) {
+  const out: { name: string; start: number; end: number; literals: string[]; args: string }[] = [];
+  const re = new RegExp(`\\b(${names.join("|")})\\(`, "g");
+  for (let m; (m = re.exec(stmt)); ) {
+    let depth = 0;
+    let inStr = false;
+    for (let i = m.index + m[1].length; i < stmt.length; i++) {
+      const c = stmt[i];
+      if (inStr) {
+        if (c === "\\") i++;
+        else if (c === '"') inStr = false;
+      } else if (c === '"') inStr = true;
+      else if (c === "(" || c === "[" || c === "{") depth++;
+      else if ((c === ")" || c === "]" || c === "}") && --depth === 0) {
+        const args = stmt.slice(m.index + m[1].length + 1, i);
+        out.push({ name: m[1], start: m.index, end: i + 1, args, literals: [...args.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((x) => x[1]) });
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/** Drop a name from every list it appears in: [a, x, b] -> [a, b]. */
+export function dropRef(program: string, name: string): string {
+  return program
+    .replace(new RegExp(`,\\s*${name}\\b(?=\\s*[,\\]])`, "g"), "")
+    .replace(new RegExp(`\\[\\s*${name}\\b\\s*,?\\s*`, "g"), "[");
+}
+
+export interface Guarded {
+  program: string;
+  /** what was taken out, for the log */
+  removed: string[];
+  /** a problem that needs the model to write the screen again */
+  fatal: string | null;
+}
+
+/**
+ * Check a model reply before it is shown. Strips what the rules forbid instead of trusting the prompt:
+ * literal training numbers in Stat / Text / Note, coaching text, a HealthNote when nobody mentioned
+ * pain, Finish / Save buttons next to the blocks that have their own, and actions that run nothing.
+ * Unknown tools or a missing root are fatal: the app asks the model once more.
+ * `base` is the screen being edited (its statements count as defined).
+ */
+export function guardProgram(program: string, question: string, base = "", final = true): Guarded {
+  const removed: string[] = [];
+  let fatal: string | null = null;
+  const stmts = splitStatements(program);
+  const all = base ? `${base}\n${program}` : program;
+  const defined = new Set(statementNames(all));
+  const runnable = new Set([...all.matchAll(/^\s*(\w+)\s*=\s*(?:Query|Mutation)\(/gm)].map((m) => m[1]));
+  const allowHealth = PAIN.test(question) || /HealthNote\(/.test(base);
+  const hasOwnFinish = /\b(WorkoutProgress|WorkoutSummary|ProgramEditor)\(/.test(all);
+  const drop = new Set<string>();
+
+  for (const st of stmts) {
+    const name = statementNames(st)[0];
+    for (const t of st.matchAll(/\b(?:Query|Mutation)\(\s*"([\w-]+)"/g))
+      if (!TOOL_NAMES.includes(t[1])) fatal = `"${t[1]}" is not a tool; use only the listed tools`;
+    if (!name) continue;
+    const [top] = calls(st.slice(st.indexOf("=") + 1), ["\\w+"]);
+    const comp = top?.name ?? "";
+    const lits = top?.literals ?? [];
+    let why = "";
+    if (comp === "Stat" && !/^\s*[\w$]+\.stats\./.test(top.args)) {
+      // Stat(label, value, hint): the value must be data, not something the model typed.
+      const value = top.args.split(",")[1]?.trim() ?? "";
+      if (/^"|^-?\d/.test(value) || lits.some((l) => TRAINING_NUMBER.test(l))) why = "typed number in a Stat";
+    } else if ((comp === "Text" || comp === "Note") && lits.some((l) => TRAINING_NUMBER.test(l))) why = `typed number in a ${comp}`;
+    else if ((comp === "Text" || comp === "Note") && lits.some((l) => COACHING.test(l))) why = `coaching text in a ${comp}`;
+    else if (comp === "Note" && /^\s*"tip"/.test(top.args)) why = "a tip Note";
+    else if (comp === "HealthNote" && !allowHealth) why = "HealthNote without pain";
+    else if (comp === "Button" && hasOwnFinish && /^\s*"[^"]*\b(finish|save|done)\b/i.test(top.args)) why = "a second Finish or Save button";
+    if (why) {
+      drop.add(name);
+      removed.push(`${name}: ${why}`);
+    }
+  }
+
+  let out = stmts.filter((st) => !drop.has(statementNames(st)[0] ?? "")).join("\n");
+  for (const name of drop) out = dropRef(out, name);
+
+  // Actions: keep only steps that run a defined Query/Mutation or talk to the assistant.
+  out = out.replace(/Action\(\[([^\]]*)\]\)/g, (whole, inner: string) => {
+    const steps = inner.split(/,(?![^()]*\))/).map((x) => x.trim()).filter(Boolean);
+    const ok = steps.filter((x) => {
+      const run = x.match(/^@Run\((\w+)\)$/);
+      if (run) return runnable.has(run[1]);
+      return /^@ToAssistant\("[^"]+"\)$/.test(x);
+    });
+    if (ok.length !== steps.length) removed.push(`action steps: ${steps.filter((x) => !ok.includes(x)).join(" ")}`);
+    return `Action([${ok.join(", ")}])`;
+  });
+  // A Button whose action now does nothing would send its label as a question: drop it.
+  for (const st of splitStatements(out)) {
+    const name = statementNames(st)[0];
+    if (name && /=\s*Button\(.*Action\(\[\]\)/s.test(st)) {
+      out = dropRef(out.replace(st, "").replace(/\n{2,}/g, "\n"), name);
+      removed.push(`${name}: a button with no valid action`);
+    }
+  }
+  if (final && !base && !/^\s*root\s*=/m.test(out)) fatal = fatal ?? "there was no root = Screen(...) statement";
+  // Every block root lists must exist (an edit may refer to blocks of the screen it changes).
+  const kids = out.match(/^\s*root\s*=\s*Screen\(.*\[([^\]]*)\]\s*\)\s*$/m)?.[1];
+  const missing = (kids ?? "").split(",").map((x) => x.trim()).filter((x) => /^\w+$/.test(x) && !defined.has(x));
+  if (final && missing.length) fatal = fatal ?? `root lists ${missing.join(", ")}, never defined`;
+  return { program: out.trim(), removed, fatal };
+}
