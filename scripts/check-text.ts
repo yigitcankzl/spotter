@@ -89,6 +89,13 @@ assert.equal(addsToTitle("A", null), false);
   const fin = guardProgram('root = Screen(a.screenTitle, a.subtitle, [list, timer, more])\na = Query("next_session_advice", {}, {})\nlist = AdviceList(a)\ntimer = RestTimer()\nmore = FollowUps(["Apply to my program", "Show my last workout"])', "What should I change next time?");
   assert.doesNotMatch(fin.program, /RestTimer|Apply to my program/);
   assert.match(fin.program, /more = FollowUps\(\["Show my last workout"\]\)/);
+  // A stray RestTimer: inline on a screen with no set list, or a second one on the workout screen.
+  const stray = guardProgram('root = Screen(h.screenTitle, "", [chart, side])\nh = Query("exercise_history", {exercise: "squat"}, {})\nchart = ProgressChart(h)\nside = Section("Rest", [RestTimer(90), Stat(h.stats.best)])', "squat progress");
+  assert.match(stray.program, /^side = Section\("Rest", \[Stat\(h\.stats\.best\)\]\)$/m);
+  const twice = guardProgram('root = Screen(plan.day, "", [log, t1, t2])\nplan = Query("get_today_plan", {}, {})\nlog = SetLogger(plan)\nt1 = RestTimer()\nt2 = RestTimer(120)', "today");
+  assert.equal(twice.program, 'root = Screen(plan.day, "", [log, t1])\nplan = Query("get_today_plan", {}, {})\nlog = SetLogger(plan)\nt1 = RestTimer()');
+  const inline = guardProgram('root = Screen(plan.day, "", [Columns([log], [prog, RestTimer()])])\nplan = Query("get_today_plan", {}, {})\nlog = SetLogger(plan)\nprog = WorkoutProgress(plan)', "today");
+  assert.match(inline.program, /\[prog, RestTimer\(\)\]/);
   assert.match(useToolTitle('root = Widgets([w])\nlast = Query("session_detail", {ago: 0}, {})\nw = Widget(last.title, last.subtitle, [d])'), /w = Widget\(last\.screenTitle, last\.subtitle/);
   // W1b (day 8): the chart listed instead of its widget.
   const listedChart = 'root = Widgets([squatChart, thisWeek])\nh = Query("exercise_history", {exercise: "squat"}, {})\nsquatChart = ProgressChart(h)\nsquat = Widget(h.screenTitle, h.subtitle, [squatChart])\nw = Query("weekly_volume", {}, {})\nthisWeek = Widget(w.screenTitle, w.volumeLabel, [MuscleVolume(w, "trained")])';

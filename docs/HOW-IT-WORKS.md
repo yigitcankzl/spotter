@@ -82,6 +82,7 @@ Fonts are self-hosted (Kalam, SIL OFL, in `src/app/fonts/`; Atkinson Hyperlegibl
   - `Text` or `Note` with training numbers (kg, reps, sets, %) or coaching phrases;
   - a `HealthNote` when the question mentions no pain;
   - a second Finish or Save button next to blocks that have their own;
+  - a `RestTimer` on a screen with no set list (named or written inline), or a second one;
   - action steps that run nothing defined.
 
   An unknown tool, a missing `root` or a root that lists undefined blocks is fatal. The app then asks once more by itself, telling the model what was wrong, and shows an error if that fails too. A provider error partway through the stream, or a timeout (90 s on the server, 30 s with no output), ends in an error state rather than a half-built screen. Smaller repairs also run before rendering:

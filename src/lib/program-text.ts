@@ -426,6 +426,29 @@ export function guardProgram(program: string, question: string, base = "", final
   }
   for (const name of drop) out = dropRef(out, name);
 
+  // The rest timer belongs once, next to the set list. A second one, or one written inline where there is
+  // no set list (Section("Rest", [RestTimer(90)]) on a progress screen), goes too.
+  let timerFree = kind !== "widget" && /\bSetLogger\(/.test(all) && !/\bRestTimer\(/.test(base);
+  for (const st of splitStatements(out)) {
+    if (!/\bRestTimer\(/.test(st)) continue;
+    const name = statementNames(st)[0];
+    if (name && new RegExp(`^${name}\\s*=\\s*RestTimer\\(`).test(st)) {
+      if (timerFree) timerFree = false;
+      else {
+        out = dropRef(out.replace(st, "").replace(/\n{2,}/g, "\n"), name);
+        removed.push(`${name}: a second RestTimer`);
+      }
+      continue;
+    }
+    const fixed = st
+      .replace(/RestTimer\([^()]*\)/g, (m) => (timerFree ? ((timerFree = false), m) : "\u0000"))
+      .replace(/,\s*\u0000|\u0000\s*,?\s*/g, "");
+    if (fixed !== st) {
+      out = out.replace(st, fixed);
+      removed.push(`${name ?? "a block"}: a RestTimer that doesn't belong`);
+    }
+  }
+
   // Actions: keep only steps that run a defined Query/Mutation or talk to the assistant.
   out = out.replace(/Action\(\[([^\]]*)\]\)/g, (whole, inner: string) => {
     const steps = inner.split(/,(?![^()]*\))/).map((x) => x.trim()).filter(Boolean);
