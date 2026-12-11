@@ -3,10 +3,10 @@
 import { mergeStatements, Renderer, type OpenUIError } from "@openuidev/react-lang";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { library } from "@/lib/library";
-import { completeStatements, repairProgram, refreshPlanAfterSwap, dedupeQueries, extractProgram, intentOf, screenTitle } from "@/lib/program-text";
-import { loadDB, resetDemo, startFresh, subscribe } from "@/lib/store";
-import { homeSummary, toolProvider } from "@/lib/tools";
-import { ArrowUpIcon, CloseIcon, DumbbellIcon, PenStar, PinIcon, RefreshIcon } from "./icons";
+import { completeStatements, repairProgram, refreshPlanAfterSwap, dedupeQueries, extractProgram, guardProgram, screenTitle, STREAM_ERROR } from "@/lib/program-text";
+import { loadDB, resetDemo, startFresh, storageProblem, subscribe } from "@/lib/store";
+import { adoptSampleProgram, homeSummary, programContext, toolProvider } from "@/lib/tools";
+import { ArrowUpIcon, CloseIcon, DumbbellIcon, PencilIcon, PenStar, PinIcon, RefreshIcon } from "./icons";
 import { WeekStripView } from "./blocks";
 import { enterWorkoutMode, useWorkoutMode, WorkoutModeHost } from "./WorkoutMode";
 
@@ -30,6 +30,8 @@ type View =
       /** program before an edit (shown while the patch streams) */
       base: string | null;
       streaming: boolean;
+      /** the model is being asked a second time after an unusable reply */
+      retrying?: boolean;
       pinId: string | null;
       error: string | null;
     };
@@ -61,6 +63,10 @@ function loadPins(): Pin[] {
   }
 }
 
+/** A reply worth one automatic retry: a provider error mid-stream, a timeout, or a screen the guard rejected. */
+class RetryableError extends Error {}
+const REQUEST_MS = 100_000;
+
 function todayLabel() {
   return new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
 }
@@ -82,10 +88,18 @@ export default function SpotterApp() {
   const [view, setView] = useState<View>({ kind: "home" });
   const [pins, setPins] = useState<Pin[]>([]);
   const [input, setInput] = useState("");
+  const [changing, setChanging] = useState(false);
+  const [change, setChange] = useState("");
   const [mounted, setMounted] = useState(false);
   const [renderKey, setRenderKey] = useState(0);
   const [errors, setErrors] = useState<OpenUIError[]>([]);
   const abortRef = useRef<AbortController | null>(null);
+  const requestRef = useRef(0);
+  /** Stop a reply in flight; its late result is ignored. */
+  const cancelAsk = () => {
+    requestRef.current++;
+    abortRef.current?.abort();
+  };
   const mainRef = useRef<HTMLDivElement>(null);
   const dbVersion = useDbVersion();
   // Sets logged in workout mode: re-run the screen's queries when the mode closes or minimises.
@@ -117,9 +131,10 @@ export default function SpotterApp() {
     async (question: string, mode: "new" | "edit" = "new") => {
       const q = question.trim();
       if (!q) return;
+      setChanging(false);
       abortRef.current?.abort();
-      const ctrl = new AbortController();
-      abortRef.current = ctrl;
+      const id = ++requestRef.current;
+      const stale = () => requestRef.current !== id;
       const base = mode === "edit" && view.kind === "screen" && view.program ? view.program : null;
       setErrors([]);
       setInput("");
@@ -127,47 +142,88 @@ export default function SpotterApp() {
       setView({ kind: "screen", question: q, program: base ?? "", streamText: "", base, streaming: true, pinId: null, error: null });
       if (!base) mainRef.current?.scrollTo({ top: 0 });
 
-      let raw = "";
-      let frame = 0;
-      // Render only finished statements, so each Query runs as soon as its line is complete.
-      // An edit shows the current screen with the finished part of the patch merged in.
-      const flush = () => {
-        frame = 0;
-        const done = repairProgram(completeStatements(extractProgram(raw)));
-        const text = base ? (done ? refreshPlanAfterSwap(mergeStatements(base, done)) : base) : done;
-        setView((v) => (v.kind === "screen" && v.streaming ? { ...v, streamText: text } : v));
+      // One request to the model. Returns the checked program, or throws (RetryableError: worth one more try).
+      const attempt = async (retry?: string) => {
+        const ctrl = new AbortController();
+        abortRef.current = ctrl;
+        let raw = "";
+        let frame = 0;
+        // Render only finished statements, so each Query runs as soon as its line is complete.
+        // An edit shows the current screen with the finished part of the patch merged in.
+        const flush = () => {
+          frame = 0;
+          const done = guardProgram(repairProgram(completeStatements(extractProgram(raw))), q, base ?? "", false).program;
+          const text = base ? (done ? refreshPlanAfterSwap(mergeStatements(base, done)) : base) : done;
+          setView((v) => (v.kind === "screen" && v.streaming ? { ...v, streamText: text } : v));
+        };
+        let timedOut = false;
+        const timer = setTimeout(() => {
+          timedOut = true;
+          ctrl.abort();
+        }, REQUEST_MS);
+        try {
+          const res = await fetch("/api/screen", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ question: q, current: base ?? undefined, todayLabel: todayLabel(), program: programContext(), retry }),
+            signal: ctrl.signal,
+          });
+          if (!res.ok || !res.body) {
+            const msg = (await res.json().catch(() => null))?.error ?? "Something went wrong.";
+            throw new Error(msg);
+          }
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            raw += decoder.decode(value, { stream: true });
+            if (raw.includes(STREAM_ERROR)) break;
+            if (!frame) frame = requestAnimationFrame(flush);
+          }
+          if (frame) cancelAnimationFrame(frame);
+          if (raw.includes(STREAM_ERROR))
+            throw new RetryableError(raw.includes(`${STREAM_ERROR}timeout`) ? "The model took too long to answer." : "The model stopped in the middle of its reply.");
+          const checked = guardProgram(dedupeQueries(repairProgram(extractProgram(raw))), q, base ?? "");
+          if (checked.removed.length) console.info("[spotter] removed from the reply:", checked.removed.join("; "));
+          if (checked.fatal) throw new RetryableError(checked.fatal);
+          const merged = base ? dedupeQueries(refreshPlanAfterSwap(mergeStatements(base, checked.program))) : checked.program;
+          if (!/^\s*root\s*=/m.test(merged)) throw new RetryableError("there was no root = Screen(...) statement");
+          return merged;
+        } catch (err) {
+          if (timedOut) throw new RetryableError("The model took too long to answer.");
+          throw err;
+        } finally {
+          clearTimeout(timer);
+        }
       };
+
       try {
-        const res = await fetch("/api/screen", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ question: q, current: base ?? undefined, todayLabel: todayLabel() }),
-          signal: ctrl.signal,
-        });
-        if (!res.ok || !res.body) {
-          const msg = (await res.json().catch(() => null))?.error ?? "Something went wrong.";
-          throw new Error(msg);
+        let program: string;
+        try {
+          program = await attempt();
+        } catch (err) {
+          if (stale() || !(err instanceof RetryableError)) throw err;
+          // One automatic retry, telling the model what was wrong. The half-built screen is cleared.
+          console.info(`[spotter] retrying once: ${err.message}`);
+          setView((v) => (v.kind === "screen" ? { ...v, streamText: "", retrying: true } : v));
+          program = await attempt(err.message);
         }
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          raw += decoder.decode(value, { stream: true });
-          if (!frame) frame = requestAnimationFrame(flush);
-        }
-        if (frame) cancelAnimationFrame(frame);
-        const latest = dedupeQueries(repairProgram(extractProgram(raw)));
-        const merged = base ? dedupeQueries(refreshPlanAfterSwap(mergeStatements(base, latest))) : latest;
-        if (!/^\s*root\s*=/m.test(merged)) throw new Error("The model didn't return a screen. Try asking again.");
+        if (stale()) return;
         setView((v) =>
-          v.kind === "screen" ? { ...v, program: merged, streamText: "", base: null, streaming: false } : v,
+          v.kind === "screen" ? { ...v, program, streamText: "", base: null, streaming: false, retrying: false } : v,
         );
       } catch (err) {
-        if (ctrl.signal.aborted) return;
+        if (stale()) return;
+        const msg =
+          err instanceof RetryableError
+            ? `${/^[A-Z]/.test(err.message) ? err.message : "The screen didn’t come out right."} Try again in a moment.`
+            : err instanceof TypeError
+              ? "Couldn’t reach Spotter’s server. Check the connection and try again."
+              : (err as Error).message;
         setView((v) =>
           v.kind === "screen"
-            ? { ...v, streaming: false, program: base ?? "", base: null, streamText: "", error: (err as Error).message }
+            ? { ...v, streaming: false, retrying: false, program: base ?? "", base: null, streamText: "", error: msg }
             : v,
         );
       }
@@ -176,7 +232,7 @@ export default function SpotterApp() {
   );
 
   const openPin = (pin: Pin) => {
-    abortRef.current?.abort();
+    cancelAsk();
     setErrors([]);
     setView({ kind: "screen", question: pin.question, program: pin.program, streamText: "", base: null, streaming: false, pinId: pin.id, error: null });
     setRenderKey((k) => k + 1);
@@ -184,7 +240,7 @@ export default function SpotterApp() {
   };
 
   const openSummary = () => {
-    abortRef.current?.abort();
+    cancelAsk();
     setErrors([]);
     setView({ kind: "screen", question: "Finish my workout", program: SUMMARY_PROGRAM, streamText: "", base: null, streaming: false, pinId: null, error: null });
     setRenderKey((k) => k + 1);
@@ -210,8 +266,9 @@ export default function SpotterApp() {
   };
 
   const goHome = () => {
-    abortRef.current?.abort();
+    cancelAsk();
     setView({ kind: "home" });
+    mainRef.current?.scrollTo({ top: 0 });
   };
 
   const onData = (action: "demo" | "fresh") => {
@@ -270,6 +327,11 @@ export default function SpotterApp() {
           </button>
           <div className="topbar__right">{mounted ? <DataControl key={dbVersion} onData={onData} compact /> : null}</div>
         </header>
+        {mounted && storageProblem() ? (
+          <div className="storage-warn" role="alert">
+            This browser isn’t saving your log (storage is full or blocked). What you log now is lost when the tab closes.
+          </div>
+        ) : null}
         {mounted ? <WorkoutModeHost onFinish={openSummary} /> : null}
         {pins.length ? (
           <div className="pinrow">
@@ -287,8 +349,18 @@ export default function SpotterApp() {
                   <CloseIcon size={18} />
                 </button>
                 <div className="screen-bar__q" title={view.question}>
-                  {view.question}
+                  <span>asked:</span> {view.question}
                 </div>
+                <button
+                  className={`pin-btn screen-bar__change ${changing ? "is-open" : ""}`}
+                  onClick={() => setChanging((c) => !c)}
+                  disabled={!hasScreen}
+                  aria-expanded={changing}
+                >
+                  <PencilIcon size={16} />
+                  <span className="screen-bar__change-long">Change this screen</span>
+                  <span className="screen-bar__change-short">Change</span>
+                </button>
                 <button
                   className={`pin-btn ${view.pinId ? "is-pinned" : ""}`}
                   onClick={pinCurrent}
@@ -299,10 +371,41 @@ export default function SpotterApp() {
                   {view.pinId ? "Pinned" : "Pin"}
                 </button>
               </div>
+              {changing && hasScreen ? (
+                <form
+                  className="change-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!change.trim()) return;
+                    ask(change, "edit");
+                    setChange("");
+                    setChanging(false);
+                  }}
+                >
+                  <input
+                    autoFocus
+                    value={change}
+                    onChange={(e) => setChange(e.target.value)}
+                    onKeyDown={(e) => e.key === "Escape" && setChanging(false)}
+                    placeholder="What should change? “show 8 weeks”, “swap bench”…"
+                    aria-label="Change this screen"
+                    maxLength={400}
+                  />
+                  <button type="submit" className="btn btn--primary btn--sm" disabled={!change.trim()}>
+                    Change
+                  </button>
+                </form>
+              ) : null}
               {view.streaming ? (
                 <div className="stream-status" role="status">
                   <span className="stream-status__bar" />
-                  {isEditing ? "Editing this screen…" : shown ? "Building your screen…" : "Thinking about the right screen…"}
+                  {view.retrying
+                    ? "That reply didn’t check out. Asking once more…"
+                    : isEditing
+                      ? "Changing this screen…"
+                      : shown
+                        ? "Building your screen…"
+                        : "Thinking about the right screen…"}
                 </div>
               ) : null}
               {view.error ? (
@@ -349,16 +452,7 @@ export default function SpotterApp() {
           )}
         </main>
 
-        <Composer
-          value={input}
-          onChange={setInput}
-          onSubmit={() => ask(input, intentOf(input, hasScreen))}
-          mode={hasScreen && input.trim() ? intentOf(input, true) : null}
-          busy={view.kind === "screen" && view.streaming}
-          onScreen={view.kind === "screen" && !!view.program}
-          suggestions={[]}
-          onSuggestion={(q) => ask(q)}
-        />
+        <Composer value={input} onChange={setInput} onSubmit={() => ask(input)} busy={view.kind === "screen" && view.streaming} />
         <footer className="mobile-foot">
           <Attribution />
         </footer>
@@ -369,6 +463,8 @@ export default function SpotterApp() {
 
 function pinTitle(program: string, question: string) {
   if (/Query\("get_today_plan"/.test(program)) return "Today's workout";
+  const programName = program.match(/Query\("program_draft",\s*\{\s*name:\s*"([^"]{1,40})"/)?.[1];
+  if (programName) return programName;
   const literal = screenTitle(program);
   if (literal) return literal;
   const shown = document.querySelector(".screen-host .screen__title")?.textContent?.trim();
@@ -479,7 +575,7 @@ function Home({ onAsk, onData }: { onAsk: (q: string) => void; onData: (a: "demo
             <p>
               {db.demo
                 ? "Spotter comes with 8 weeks of generated history for a sample lifter so every screen has something to show. It lives only in this browser. Ask Spotter anything, or start with an empty log."
-                : "Log your first workout from today’s plan. Your sets stay in this browser."}
+                : "Start with your program: describe how you train and Spotter writes it as a screen you can edit. Your sets stay in this browser."}
             </p>
             <div className="welcome__btns">
               <button className="btn btn--primary btn--sm" onClick={dismiss}>
@@ -493,6 +589,10 @@ function Home({ onAsk, onData }: { onAsk: (q: string) => void; onData: (a: "demo
             </div>
           </div>
         ) : null}
+        {plan.needsProgram ? (
+          <ProgramStart onAsk={onAsk} />
+        ) : (
+        <>
         <button className="today-card" onClick={() => (plan.status === "done" ? onAsk("What should I do today?") : enterWorkoutMode())}>
           <div className="today-card__kicker">{plan.scheduledToday ? "Today" : "Next up"}</div>
           <div className="today-card__title">{plan.day}</div>
@@ -505,10 +605,17 @@ function Home({ onAsk, onData }: { onAsk: (q: string) => void; onData: (a: "demo
             <ArrowUpIcon size={16} style={{ transform: "rotate(90deg)" }} />
           </span>
         </button>
-        {plan.status === "done" ? null : (
-          <button className="home__plan" onClick={() => onAsk("What should I do today?")}>
-            Or see the whole plan on one screen
+        <div className="home__links">
+          {plan.status === "done" ? null : (
+            <button className="home__plan" onClick={() => onAsk("What should I do today?")}>
+              Today’s plan on one screen
+            </button>
+          )}
+          <button className="home__plan" onClick={() => onAsk("Show my program so I can change it")}>
+            Your program: {plan.program}
           </button>
+        </div>
+        </>
         )}
         <div className="home__week">
           <div>
@@ -592,6 +699,61 @@ function Home({ onAsk, onData }: { onAsk: (q: string) => void; onData: (a: "demo
   );
 }
 
+const BUILDER_IDEAS = [
+  { label: "3 days, dumbbells only, 45 min", q: "Build me a 3-day program, I have dumbbells only, 45 minutes" },
+  {
+    label: "Push / pull / legs, my routine",
+    q: "I train push/pull/legs, here's my routine. Push: bench press 4x6, overhead press 3x8, incline dumbbell press 3x10, lateral raise 3x15, rope pushdown 3x12. Pull: deadlift 3x5, pull-ups 4x8, barbell row 3x8, face pull 3x15, EZ-bar curl 3x10. Legs: back squat 4x6, Romanian deadlift 3x8, leg press 3x10, lying leg curl 3x12, standing calf raise 4x12.",
+  },
+  { label: "4 days, full gym, strength", q: "Make me a 4-day upper/lower strength program for a full gym, 60 minutes" },
+];
+
+/** Fresh log: the program comes first. The model writes it as an editable program screen. */
+function ProgramStart({ onAsk }: { onAsk: (q: string) => void }) {
+  const [text, setText] = useState("");
+  const submit = () => {
+    const t = text.trim();
+    if (t) onAsk(/\b(program|routine|split)\b/i.test(t) ? t : `Build me a program: ${t}`);
+  };
+  return (
+    <section className="builder" aria-label="Build your program">
+      <div className="today-card__kicker">First step</div>
+      <h2 className="builder__title">Your program</h2>
+      <p className="builder__lead">Say how you train (days a week, equipment, time) or paste the routine you already follow. Spotter writes it as a program you can edit, then save.</p>
+      <form
+        className="builder__form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && submit()}
+          rows={3}
+          maxLength={400}
+          placeholder="3 days a week, dumbbells and a bench, 45 minutes"
+          aria-label="How you train"
+        />
+        <button type="submit" className="btn btn--primary" disabled={!text.trim()}>
+          Build my program
+        </button>
+      </form>
+      <div className="builder__ideas">
+        {BUILDER_IDEAS.map((i) => (
+          <button key={i.label} className="chip" onClick={() => onAsk(i.q)}>
+            {i.label}
+          </button>
+        ))}
+      </div>
+      <button className="home__plan" onClick={adoptSampleProgram}>
+        Or use the sample upper / lower program
+      </button>
+    </section>
+  );
+}
+
 function ScreenSkeleton({ compact }: { compact?: boolean }) {
   return (
     <div className="skel" aria-hidden>
@@ -603,56 +765,41 @@ function ScreenSkeleton({ compact }: { compact?: boolean }) {
   );
 }
 
-function Composer({
-  value,
-  onChange,
-  onSubmit,
-  busy,
-  onScreen,
-  suggestions,
-  onSuggestion,
-  mode,
-}: {
-  mode: "new" | "edit" | null;
-  value: string;
-  onChange: (v: string) => void;
-  onSubmit: () => void;
-  busy: boolean;
-  onScreen: boolean;
-  suggestions: string[];
-  onSuggestion: (q: string) => void;
-}) {
+/** Asking opens a new screen. Collapsed to one "Ask" button until tapped, so screens don't sit under a chat bar. */
+function Composer({ value, onChange, onSubmit, busy }: { value: string; onChange: (v: string) => void; onSubmit: () => void; busy: boolean }) {
+  const [open, setOpen] = useState(false);
+  if (!open)
+    return (
+      <div className="composer composer--closed">
+        <button type="button" className="ask-btn" onClick={() => setOpen(true)} disabled={busy}>
+          <PencilIcon size={18} /> Ask
+        </button>
+      </div>
+    );
   return (
     <div className="composer">
-      {suggestions.length ? (
-        <div className="composer__chips">
-          {suggestions.map((q) => (
-            <button key={q} className="chip chip--sm" onClick={() => onSuggestion(q)} disabled={busy}>
-              {q}
-            </button>
-          ))}
-        </div>
-      ) : null}
       <form
         className="composer__bar"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!busy && value.trim()) onSubmit();
+          if (busy || !value.trim()) return;
+          onSubmit();
+          setOpen(false);
         }}
       >
         <input
+          autoFocus
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder={onScreen ? "Change this screen or ask something new…" : "Ask Spotter…"}
+          onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
+          placeholder="Ask Spotter about your training…"
           aria-label="Ask Spotter"
           maxLength={400}
         />
-        {mode ? (
-          <span className={`composer__mode composer__mode--${mode}`} title={mode === "edit" ? "Changes the screen you are on" : "Opens a new screen"}>
-            {mode === "edit" ? "Edit screen" : "New screen"}
-          </span>
-        ) : null}
-        <button type="submit" disabled={busy || !value.trim()} aria-label="Send">
+        <button type="button" className="composer__close" onClick={() => setOpen(false)} aria-label="Close">
+          <CloseIcon size={18} />
+        </button>
+        <button type="submit" disabled={busy || !value.trim()} aria-label="Ask">
           <ArrowUpIcon size={18} />
         </button>
       </form>

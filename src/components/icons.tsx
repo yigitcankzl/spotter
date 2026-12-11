@@ -33,6 +33,12 @@ export const CloseIcon = (p: P) => (
     <path d="M6 6l12 12M18 6L6 18" />
   </svg>
 );
+export const PencilIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 013 3L8 18.5 4 20z" />
+    <path d="M13.5 7l3 3" />
+  </svg>
+);
 export const ArrowUpIcon = (p: P) => (
   <svg {...base(p)} strokeWidth={2.5}>
     <path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" />
