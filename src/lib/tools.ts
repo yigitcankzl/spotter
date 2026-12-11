@@ -94,6 +94,8 @@ const kind = (id: string) => {
  * scaled for the equipment and worked back to the target reps, rounded down. Null when nothing is similar.
  * ponytail: fixed equipment ratios (barbell -> one dumbbell 0.4, -> machine 0.8); a per-lift strength table if they read wrong.
  */
+const loggedSets = (n: number) => (n === 1 ? "the set you logged" : `the ${n} sets you logged`);
+
 function startFromSimilar(db: DB, toId: string, reps: number, beforeIso: string, fromId?: string | null) {
   if (!isLoaded(toId)) return null;
   const to = getExercise(toId);
@@ -1379,7 +1381,7 @@ function proposeChanges(db: DB, session: Session, args: Args) {
   const drop = (e: SessionExercise, why: string) => {
     if (changed(e.exerciseId)) return;
     if (done(e) >= e.sets.length) return void warnings.push(`${name(e.exerciseId)} is already finished`);
-    if (done(e)) return setsChange(e, done(e), `Stop after the ${done(e)} logged sets`);
+    if (done(e)) return setsChange(e, done(e), `Stop after ${loggedSets(done(e))}`);
     changes.push({ kind: "drop", id: e.exerciseId, label: `Drop ${name(e.exerciseId)}`, detail: why });
   };
   const swap = (e: SessionExercise, to: { id: string; name: string } | null, why: string) => {
@@ -1430,7 +1432,7 @@ function proposeChanges(db: DB, session: Session, args: Args) {
   for (const e of session.exercises) {
     if (!pain.length || changed(e.exerciseId) || !hurts(getExercise(e.exerciseId), pain) || done(e) >= e.sets.length) continue;
     if (done(e)) {
-      setsChange(e, done(e), `Stop after the ${done(e)} logged sets: it loads your ${pain.join(" and ")}`);
+      setsChange(e, done(e), `Stop after ${loggedSets(done(e))}: it loads your ${pain.join(" and ")}`);
       continue;
     }
     const alt = alternativesFor(e.exerciseId, taken(), 1, pain)[0];
@@ -1496,7 +1498,7 @@ function planAdjustment(args: Args) {
   if (session.status === "done") return { ...base, found: false, status: "none", subtitle: "Today's workout is already saved", keptLabel: "", afterLabel: "" };
   const sig = adjustSig(args);
   const logged = session.exercises.reduce((n, e) => n + doneSets(e).length, 0);
-  const keptLabel = logged ? `Your ${logged} logged set${logged === 1 ? "" : "s"} stay as they are` : "Nothing logged yet";
+  const keptLabel = logged ? (logged === 1 ? "Your logged set stays as it is" : `Your ${logged} logged sets stay as they are`) : "Nothing logged yet";
   const subtitle = `${sessionDay(session).name} · ${keptLabel.toLowerCase()}`;
   if (db.adjust && db.adjust.date === t && db.adjust.sig === sig)
     return { ...base, sig, found: true, status: "applied", statusLabel: "Changed", subtitle, keptLabel, changes: db.adjust.changes, afterLabel: afterChanges(session, []) };
