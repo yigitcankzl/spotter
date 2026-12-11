@@ -42,7 +42,7 @@ function rules(todayLabel: string, program: string, programMode: boolean) {
     `Today is ${todayLabel}. ${program} Weights in tool results are already in the lifter’s unit (kg or lb): bind their labels and numbers, never convert or type a unit.`,
     ...(programMode
       ? [
-          "A program from the lifter's history or log: copy the days array from \"The lifter's own log\" above into program_draft as it is (same day names, same lifts, same SETSxREPS). Don't invent a different split, rename days or add lifts.",
+          "A program from the lifter's history or log: copy the program_draft arguments from \"The lifter's own log\" above as they are (same name, equipment, day names, lifts and SETSxREPS). Don't invent a different split, rename days or add lifts.",
         ]
       : []),
     ...(programMode ? [`Exercise catalog names by equipment (use these exact names in program_draft):\n${CATALOG_NAMES}`] : []),

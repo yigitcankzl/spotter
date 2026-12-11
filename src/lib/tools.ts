@@ -1220,8 +1220,11 @@ export function historyContext(db = loadDB()): string {
       return { name, lifts };
     });
   if (!days.length) return "";
+  // The equipment their workouts already use, so the draft doesn't flag their own lifts.
+  const equipment = [...new Set(recent.flatMap((x) => x.exercises.flatMap((e) => getExercise(e.exerciseId).equipment)))].join(", ");
+  const args = { name: days.map((d) => d.name).join(" / ").slice(0, 40), equipment, days };
   const left = custom.size ? ` Left out because they aren't in the catalog: ${[...custom].join(", ")}.` : "";
-  return `The lifter's own log: ${recent.length} workouts in the last ${Math.round(weeks)} weeks, about ${r1(recent.length / weeks)} a week. A program from this history is exactly these days in program_draft: days: ${JSON.stringify(days)}.${left}`.slice(0, 2400);
+  return `The lifter's own log: ${recent.length} workouts in the last ${Math.round(weeks)} weeks, about ${r1(recent.length / weeks)} a week. A program from this history is program_draft with exactly these arguments: ${JSON.stringify(args)}.${left}`.slice(0, 2400);
 }
 
 export function programContext(question = ""): string {
