@@ -9,6 +9,10 @@ import { homeSummary, toolProvider } from "@/lib/tools";
 import { ArrowUpIcon, CloseIcon, DumbbellIcon, PenStar, PinIcon, RefreshIcon } from "./icons";
 import { WeekStripView } from "./blocks";
 import { enterWorkoutMode, useWorkoutMode, WorkoutModeHost } from "./WorkoutMode";
+// Import / units / offline (feat/import): sheets, the kg-lb setting, and the offline note.
+import { currentUnit, subscribeSettings, useSettings } from "@/lib/units";
+import { openSheet, SheetsHost } from "./Sheets";
+import { OFFLINE_NOTE, OfflineBadge } from "./Pwa";
 
 interface Pin {
   id: string;
@@ -68,11 +72,18 @@ function todayLabel() {
 const useDbVersion = () => {
   const ver = useRef(0);
   return useSyncExternalStore(
-    (cb) =>
-      subscribe(() => {
+    (cb) => {
+      const bump = () => {
         ver.current++;
         cb();
-      }),
+      };
+      const offDb = subscribe(bump);
+      const offUnits = subscribeSettings(bump);
+      return () => {
+        offDb();
+        offUnits();
+      };
+    },
     () => ver.current,
     () => 0,
   );
@@ -88,6 +99,7 @@ export default function SpotterApp() {
   const abortRef = useRef<AbortController | null>(null);
   const mainRef = useRef<HTMLDivElement>(null);
   const dbVersion = useDbVersion();
+  const { unit } = useSettings();
   // Sets logged in workout mode: re-run the screen's queries when the mode closes or minimises.
   const mode = useWorkoutMode();
   const modeOpen = !!mode && !mode.minimized;
@@ -138,6 +150,7 @@ export default function SpotterApp() {
         setView((v) => (v.kind === "screen" && v.streaming ? { ...v, streamText: text } : v));
       };
       try {
+        if (navigator.onLine === false) throw new TypeError("offline");
         const res = await fetch("/api/screen", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -165,9 +178,10 @@ export default function SpotterApp() {
         );
       } catch (err) {
         if (ctrl.signal.aborted) return;
+        const message = navigator.onLine === false || err instanceof TypeError ? OFFLINE_NOTE : (err as Error).message;
         setView((v) =>
           v.kind === "screen"
-            ? { ...v, streaming: false, program: base ?? "", base: null, streamText: "", error: (err as Error).message }
+            ? { ...v, streaming: false, program: base ?? "", base: null, streamText: "", error: message }
             : v,
         );
       }
@@ -256,6 +270,7 @@ export default function SpotterApp() {
         <div className="rail__label">Pinned screens</div>
         <PinList pins={pins} activeId={view.kind === "screen" ? view.pinId : null} onOpen={openPin} onRemove={(id) => savePins(pins.filter((p) => p.id !== id))} />
         <div className="rail__spacer" />
+        {mounted ? <OfflineBadge /> : null}
         {mounted ? <DataControl key={dbVersion} onData={onData} /> : null}
         <Attribution />
       </aside>
@@ -268,9 +283,21 @@ export default function SpotterApp() {
             </span>
             <span className="brand__name">Spotter</span>
           </button>
-          <div className="topbar__right">{mounted ? <DataControl key={dbVersion} onData={onData} compact /> : null}</div>
+          <div className="topbar__right">
+            {mounted ? <OfflineBadge /> : null}
+            {mounted ? <DataControl key={dbVersion} onData={onData} compact /> : null}
+          </div>
         </header>
         {mounted ? <WorkoutModeHost onFinish={openSummary} /> : null}
+        {mounted ? (
+          <SheetsHost
+            onImported={() => {
+              localStorage.setItem(WELCOME_KEY, "1");
+              setView({ kind: "home" });
+              setRenderKey((k) => k + 1);
+            }}
+          />
+        ) : null}
         {pins.length ? (
           <div className="pinrow">
             <PinList pins={pins} activeId={view.kind === "screen" ? view.pinId : null} onOpen={openPin} horizontal />
@@ -279,7 +306,7 @@ export default function SpotterApp() {
 
         <main className="view">
           {view.kind === "home" ? (
-            mounted ? <Home key={dbVersion} onAsk={(q) => ask(q)} onData={onData} /> : null
+            mounted ? <Home key={`${dbVersion}-${renderKey}`} onAsk={(q) => ask(q)} onData={onData} /> : null
           ) : (
             <div className="screen-wrap">
               <div className="screen-bar">
@@ -324,7 +351,7 @@ export default function SpotterApp() {
               {shown ? (
                 <div className={`screen-host ${isEditing ? "is-editing" : ""}`}>
                   <Renderer
-                    key={`${renderKey}`}
+                    key={`${renderKey}-${unit}`}
                     library={library}
                     response={shown}
                     isStreaming={false}
@@ -427,6 +454,12 @@ function DataControl({ onData, compact }: { onData: (a: "demo" | "fresh") => voi
             ? "8 weeks of generated history for a sample lifter, stored only in this browser. Sets you log are saved here too."
             : "Your sets are stored only in this browser."}
         </p>
+        <button className="btn btn--secondary btn--sm" onClick={() => openSheet("import")}>
+          Import from Strong or Hevy
+        </button>
+        <button className="btn btn--ghost btn--sm" onClick={() => openSheet("settings")}>
+          Units, plates &amp; export
+        </button>
         <button className="btn btn--ghost btn--sm" onClick={() => onData("fresh")}>
           Start fresh (empty log)
         </button>
@@ -456,6 +489,7 @@ function Attribution() {
 
 function Home({ onAsk, onData }: { onAsk: (q: string) => void; onData: (a: "demo" | "fresh") => void }) {
   const { plan, week, records, recentCount, last } = useMemo(() => homeSummary(), []);
+  const unitNow = currentUnit();
   const db = loadDB();
   const [welcome, setWelcome] = useState(() => !localStorage.getItem(WELCOME_KEY));
   const dismiss = () => {
@@ -478,12 +512,15 @@ function Home({ onAsk, onData }: { onAsk: (q: string) => void; onData: (a: "demo
             <div className="welcome__title">{db.demo ? "You’re looking at demo data" : "Your log is empty"}</div>
             <p>
               {db.demo
-                ? "Spotter comes with 8 weeks of generated history for a sample lifter so every screen has something to show. It lives only in this browser. Ask Spotter anything, or start with an empty log."
-                : "Log your first workout from today’s plan. Your sets stay in this browser."}
+                ? "Spotter comes with 8 weeks of generated history for a sample lifter so every screen has something to show. It lives only in this browser. Ask Spotter anything, bring your own history from Strong or Hevy, or start with an empty log."
+                : "Log your first workout from today’s plan, or bring your history from Strong or Hevy. Your sets stay in this browser."}
             </p>
             <div className="welcome__btns">
               <button className="btn btn--primary btn--sm" onClick={dismiss}>
                 {db.demo ? "Explore the demo" : "Got it"}
+              </button>
+              <button className="btn btn--ghost btn--sm" onClick={() => openSheet("import")}>
+                Import from Strong or Hevy
               </button>
               {db.demo ? (
                 <button className="btn btn--ghost btn--sm" onClick={() => onData("fresh")}>
@@ -521,7 +558,7 @@ function Home({ onAsk, onData }: { onAsk: (q: string) => void; onData: (a: "demo
           </div>
           <div>
             <b>{week.volumeKg.toLocaleString("en-US")}</b>
-            <span>kg lifted</span>
+            <span>{unitNow} lifted</span>
           </div>
         </div>
         <div className="home__strip">
@@ -575,7 +612,9 @@ function Home({ onAsk, onData }: { onAsk: (q: string) => void; onData: (a: "demo
                         {r.topSet} · {r.label}
                       </small>
                     </span>
-                    <b>{r.e1rm} kg</b>
+                    <b>
+                      {r.e1rm} {unitNow}
+                    </b>
                   </button>
                 </li>
               ))}

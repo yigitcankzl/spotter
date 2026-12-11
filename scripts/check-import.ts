@@ -100,6 +100,9 @@ const hLifts = Object.fromEntries(hevy.lifts.map((l) => [l.name, l.match.id]));
 assert.equal(hLifts["Legs 🦵"], undefined);
 assert.equal(hLifts["Hip Adduction (Machine)"], null);
 assert.equal(hLifts["Face Pull"], "face-pull");
+assert.equal(hevy.lifts.find((l) => l.name === "Incline Hammer Curl (Dumbbell)")!.match.how, "fuzzy", "a close match is flagged for a look");
+// The samples the import sheet offers are the fixtures.
+for (const f of ["strong-sample.csv", "hevy-sample.csv"]) assert.equal(readFileSync(new URL(`../public/samples/${f}`, import.meta.url), "utf8"), fixture(f), `public/samples/${f}`);
 const hBuilt = buildSessions(hevy, "lb");
 const dl = hBuilt.sessions.at(-1)!.exercises.find((e) => e.exerciseId === "deadlift")!;
 assert.equal(units.toUnit(dl.sets[0].kg, "lb"), 350, "350 lb in, 350 lb back");
