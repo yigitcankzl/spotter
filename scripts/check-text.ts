@@ -9,7 +9,7 @@ const { PATTERNS, parseSketch, sketchProblems, sketchSvg } = await import("../sr
 const { painParts, bodyParts, hurts } = await import("../src/lib/pain.ts");
 const {
   guardProgram, splitWidgets, toWidget, toScreen, dropRef, adoptOrphans, listSectionChild, refreshPlanAfterSwap, useToolTitle, changedStatements, fixPlanTitle, hoistQueries, splitStatements, completeStatements,
-  statementNames,
+  statementNames, addsToTitle,
 } = await import("../src/lib/program-text.ts");
 
 
@@ -44,6 +44,13 @@ assert.equal(useToolTitle('root = Screen("Your \\"PRs\\"", recs.subtitle, [l])\n
 assert.equal(listSectionChild('body = Section("Replace deadlift with", SwapList(opts, $swap, doSwap))'), 'body = Section("Replace deadlift with", [SwapList(opts, $swap, doSwap)])');
 assert.equal(listSectionChild('a = Section("Lifts", list)'), 'a = Section("Lifts", [list])');
 assert.equal(listSectionChild('a = Section("Lifts", [list, more])'), 'a = Section("Lifts", [list, more])');
+
+// A subtitle that repeats the title is left out (weekly_volume's label and screenTitle are both "This week").
+assert.equal(addsToTitle("This week", "This week"), false);
+assert.equal(addsToTitle("This week's volume", "this week"), false);
+assert.equal(addsToTitle("This week", "Mon 7 – Sun 13 Dec"), true);
+assert.equal(addsToTitle("Weekly", "week"), true);
+assert.equal(addsToTitle("A", null), false);
 
 // Guardrails on model output.
 {

@@ -226,6 +226,14 @@ export const listSectionChild = (program: string) =>
 export const repairProgram = (program: string) =>
   refreshPlanAfterSwap(adoptOrphans(useToolTitle(fixPlanTitle(listSectionChild(hoistQueries(program))))));
 
+/** A subtitle that only repeats the title ("This week" over "This week") says nothing: Screen and Widget leave it out. */
+const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+export function addsToTitle(title: string | undefined, subtitle: string | null | undefined): subtitle is string {
+  if (!subtitle) return false;
+  const sub = plain(subtitle);
+  return !!sub && !` ${plain(title ?? "")} `.includes(` ${sub} `);
+}
+
 // ── Guardrails: checks on every model reply before it is shown ──
 
 /** Line the server sends when the model fails mid-reply (provider error or timeout). */

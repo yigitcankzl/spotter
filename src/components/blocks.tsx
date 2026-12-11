@@ -10,6 +10,7 @@ import { chooseAdjustment, liveProposal } from "@/lib/tools";
 import { enterWorkoutMode, useWorkoutMode } from "./WorkoutMode";
 import { loadDB } from "@/lib/store";
 import { isoDate } from "@/lib/dates";
+import { addsToTitle } from "@/lib/program-text";
 
 /** What the summary asks once the workout is saved: the model writes the "Next time" screen. */
 export const NEXT_TIME_QUESTION = "What should I change next time?";
@@ -27,7 +28,7 @@ export function ScreenView({ title, subtitle, children }: { title?: string; subt
   return (
     <div className="screen">
       <header className="screen__head">
-        {subtitle ? <div className="screen__sub">{subtitle}</div> : null}
+        {addsToTitle(title, subtitle) ? <div className="screen__sub">{subtitle}</div> : null}
         <h1 className="screen__title">{title || <span className="skeleton-text skeleton-text--lg" />}</h1>
         {asked || tag ? (
           <p className="screen__asked">
@@ -713,7 +714,7 @@ export function WidgetView({ title, subtitle, children }: { title?: string; subt
     <section className="widget">
       <header className="widget__head">
         <h3 className="widget__title">{title || <span className="skeleton-text" />}</h3>
-        {subtitle && subtitle !== title ? <span className="widget__sub">{subtitle}</span> : null}
+        {addsToTitle(title, subtitle) ? <span className="widget__sub">{subtitle}</span> : null}
       </header>
       <div className="widget__body">{children}</div>
     </section>
