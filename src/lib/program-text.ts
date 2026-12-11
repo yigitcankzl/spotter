@@ -237,8 +237,13 @@ const COACHING = /\b(keep (your|the|a)|make sure|focus on|try to|brace|engage|sq
 export const TOOL_NAMES = [
   "get_today_plan", "list_recent_sessions", "exercise_history", "personal_records", "weekly_volume", "search_exercises", "exercise_info",
   "swap_options", "workout_summary", "session_detail", "form_guide", "log_set", "swap_exercise", "finish_workout",
-  "program_draft", "edit_program", "save_program",
+  "program_draft", "edit_program", "save_program", "plan_adjustment", "apply_adjustment", "undo_adjustment", "next_session_advice", "apply_advice",
 ];
+
+/** What a reply is for. A widget lives on the home page; an adjust card lives inside workout mode. */
+export type GuardKind = "screen" | "widget" | "adjust";
+/** Blocks that don't belong in a home widget: they act, or they belong to a full screen. */
+const NOT_IN_WIDGET = ["FollowUps", "Button", "SetLogger", "RestTimer", "HealthNote", "WorkoutProgress", "ProgramEditor", "WorkoutSummary", "AdjustCard", "AdviceList", "Text", "Note"];
 
 /** Positions of the top-level calls `Name(...)` in one statement, with their string-literal args. */
 function calls(stmt: string, names: string[]) {
@@ -286,7 +291,7 @@ export interface Guarded {
  * Unknown tools or a missing root are fatal: the app asks the model once more.
  * `base` is the screen being edited (its statements count as defined).
  */
-export function guardProgram(program: string, question: string, base = "", final = true): Guarded {
+export function guardProgram(program: string, question: string, base = "", final = true, kind: GuardKind = "screen"): Guarded {
   const removed: string[] = [];
   let fatal: string | null = null;
   const stmts = splitStatements(program);
@@ -315,6 +320,7 @@ export function guardProgram(program: string, question: string, base = "", final
     else if (comp === "Note" && /^\s*"tip"/.test(top.args)) why = "a tip Note";
     else if (comp === "HealthNote" && !allowHealth) why = "HealthNote without pain";
     else if (comp === "Button" && hasOwnFinish && /^\s*"[^"]*\b(finish|save|done)\b/i.test(top.args)) why = "a second Finish or Save button";
+    if (!why && kind === "widget" && NOT_IN_WIDGET.includes(comp)) why = `${comp} in a home widget`;
     if (why) {
       drop.add(name);
       removed.push(`${name}: ${why}`);
@@ -344,9 +350,58 @@ export function guardProgram(program: string, question: string, base = "", final
     }
   }
   if (final && !base && !/^\s*root\s*=/m.test(out)) fatal = fatal ?? "there was no root = Screen(...) statement";
+  if (final && !base && kind === "widget" && !/^\s*root\s*=\s*Widgets?\(/m.test(out)) fatal = fatal ?? "a home page reply needs root = Widgets([...]) with one Widget per item";
+  if (final && !base && kind === "adjust" && !(/Query\(\s*"plan_adjustment"/.test(out) && /\bAdjustCard\(/.test(out)))
+    fatal = fatal ?? "a change to the workout needs one plan_adjustment Query shown in an AdjustCard";
+  // Pain was mentioned and there is no health line: add it, first on the screen.
+  if (final && kind !== "widget" && PAIN.test(question) && !/HealthNote\(/.test(all) && !/HealthNote\(/.test(out)) {
+    const withNote = out.replace(/^(\s*root\s*=\s*Screen\([^\n]*?\[)(\s*\]?)/m, (_m, head: string, rest: string) => `${head}safety${rest.trim() === "]" ? "]" : ", "}`);
+    if (withNote !== out) {
+      out = `${withNote}\nsafety = HealthNote()`;
+      removed.push("added: HealthNote for a pain question");
+    }
+  }
   // Every block root lists must exist (an edit may refer to blocks of the screen it changes).
-  const kids = out.match(/^\s*root\s*=\s*Screen\(.*\[([^\]]*)\]\s*\)\s*$/m)?.[1];
+  const kids = out.match(/^\s*root\s*=\s*\w+\(.*\[([^\]]*)\]\s*\)\s*$/m)?.[1];
+  for (const n of statementNames(out)) defined.add(n);
   const missing = (kids ?? "").split(",").map((x) => x.trim()).filter((x) => /^\w+$/.test(x) && !defined.has(x));
   if (final && missing.length) fatal = fatal ?? `root lists ${missing.join(", ")}, never defined`;
   return { program: out.trim(), removed, fatal };
 }
+
+// ── Home widgets ──
+
+/**
+ * Split a home-page reply, root = Widgets([a, b]), into one program per widget: each keeps the
+ * statements its widget uses (Queries, blocks), with the widget as its root. root = Widget(...) is one.
+ */
+export function splitWidgets(program: string): string[] {
+  const stmts = splitStatements(program);
+  const byName = new Map(stmts.map((st) => [statementNames(st)[0], st]));
+  const root = byName.get("root") ?? "";
+  if (/^root\s*=\s*Widget\(/.test(root)) return [program];
+  const kids = root.match(/^root\s*=\s*Widgets\(\s*\[([^\]]*)\]/)?.[1];
+  if (!kids) return [];
+  return kids
+    .split(",")
+    .map((x) => x.trim())
+    .filter((kid) => /^\w+\s*=\s*Widget\(/.test(byName.get(kid) ?? ""))
+    .map((kid) => {
+      const need = new Set<string>();
+      const queue = [kid];
+      while (queue.length) {
+        const n = queue.pop()!;
+        if (need.has(n)) continue;
+        need.add(n);
+        const body = (byName.get(n) ?? "").replace(/^[^=]*=/, "").replace(/"(?:[^"\\]|\\.)*"/g, '""');
+        for (const m of body.matchAll(/\$?[A-Za-z_]\w*/g)) if (m[0] !== "root" && byName.has(m[0])) queue.push(m[0]);
+      }
+      const own = stmts.filter((st) => need.has(statementNames(st)[0]));
+      const head = own.find((st) => statementNames(st)[0] === kid)!.replace(new RegExp(`^${kid}\\s*=`), "root =");
+      return [head, ...own.filter((st) => statementNames(st)[0] !== kid)].join("\n");
+    });
+}
+
+/** A pinned screen as a home widget, and a widget opened as a full screen: only the root changes. */
+export const toWidget = (program: string) => program.replace(/^(\s*root\s*=\s*)Screen\(/m, "$1Widget(");
+export const toScreen = (program: string) => program.replace(/^(\s*root\s*=\s*)Widget\(/m, "$1Screen(");

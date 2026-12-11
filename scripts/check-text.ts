@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PATTERNS, parseSketch, sketchProblems, sketchSvg } from "../src/lib/movements.ts";
-import { guardProgram, dropRef, adoptOrphans, listSectionChild, refreshPlanAfterSwap, useToolTitle, changedStatements, fixPlanTitle, hoistQueries, splitStatements, completeStatements, statementNames } from "../src/lib/program-text.ts";
+import { guardProgram, splitWidgets, toWidget, toScreen, dropRef, adoptOrphans, listSectionChild, refreshPlanAfterSwap, useToolTitle, changedStatements, fixPlanTitle, hoistQueries, splitStatements, completeStatements, statementNames } from "../src/lib/program-text.ts";
 
 
 const partial = 'root = Screen("A", [b, c])\nb = Query("x", {a: "1\\n2"}, {})\nc = Section("S", [\n  d,\n';
@@ -55,6 +55,23 @@ assert.equal(listSectionChild('a = Section("Lifts", [list, more])'), 'a = Sectio
   // An edit patch may use blocks of the screen it changes.
   assert.equal(guardProgram('root = Screen("A", "", [a, b])', "add b", 'a = Text(q.x)\nb = Text(q.y)').fatal, null);
   assert.equal(dropRef("root = S([a, x, b])\nc = L([x])", "x"), "root = S([a, b])\nc = L([])");
+  // Pain with no health line: added first. Not on a widget.
+  const pain = guardProgram('root = Screen(c.screenTitle, c.subtitle, [card])\nc = Query("plan_adjustment", {drop: ["Bench Press"]}, {})\ncard = AdjustCard(c, Action([@Run(c)]))', "my shoulder hurts", "", true, "adjust");
+  assert.match(pain.program, /^root = Screen\(c\.screenTitle, c\.subtitle, \[safety, card\]\)/m);
+  assert.match(pain.program, /^safety = HealthNote\(\)$/m);
+  assert.equal(pain.fatal, null);
+  assert.match(guardProgram('root = Screen("A", "", [x])\nx = Text(q.a)\nq = Query("weekly_volume", {}, {})', "only 20 minutes left", "", true, "adjust").fatal ?? "", /plan_adjustment/);
+  // Widgets: forbidden blocks go, root must be Widget(s), and a two-widget reply splits by what each uses.
+  const wg = guardProgram('root = Widgets([a])\nq = Query("weekly_volume", {}, {})\na = Widget(q.screenTitle, q.label, [bars, more])\nbars = MuscleVolume(q)\nmore = FollowUps(["x"])', "put my volume on my home page", "", true, "widget");
+  assert.doesNotMatch(wg.program, /FollowUps/);
+  assert.equal(wg.fatal, null);
+  assert.match(guardProgram('root = Screen("A", "", [x])\nx = WeekStrip(q)\nq = Query("weekly_volume", {}, {})', "put it on my home page", "", true, "widget").fatal ?? "", /Widgets/);
+  const two = 'root = Widgets([sq, wk])\nh = Query("exercise_history", {exercise: "squat"}, {})\nsq = Widget(h.screenTitle, h.subtitle, [chart])\nchart = ProgressChart(h)\nv = Query("weekly_volume", {}, {})\nwk = Widget(v.screenTitle, "Sets: \\"chart\\"", [StatRow([Stat(v.stats.sets)])])';
+  assert.deepEqual(splitWidgets(two), [
+    'root = Widget(h.screenTitle, h.subtitle, [chart])\nh = Query("exercise_history", {exercise: "squat"}, {})\nchart = ProgressChart(h)',
+    'root = Widget(v.screenTitle, "Sets: \\"chart\\"", [StatRow([Stat(v.stats.sets)])])\nv = Query("weekly_volume", {}, {})',
+  ]);
+  assert.equal(toScreen(toWidget('root = Screen("A", "", [x])')), 'root = Screen("A", "", [x])');
 }
 
 // Every catalog exercise has a movement sketch, and every sketch builds with reachable limbs.
