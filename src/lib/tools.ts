@@ -99,7 +99,8 @@ function startFromSimilar(db: DB, toId: string, reps: number, beforeIso: string,
   const to = getExercise(toId);
   const similar = (id: string) => {
     const e = getExercise(id);
-    return id === fromId || (!!to.pattern && e.pattern === to.pattern && e.primary.some((m) => to.primary.includes(m)));
+    // Same movement only, even for the lift it replaces: a leg press says nothing about a cable kickback.
+    return !!to.pattern && e.pattern === to.pattern && e.primary.some((m) => to.primary.includes(m));
   };
   const ids = [...new Set([...(fromId ? [fromId] : []), ...db.sessions.flatMap((s) => s.exercises.map((e) => e.exerciseId))])].filter(
     (id) => id !== toId && isLoaded(id) && similar(id),
