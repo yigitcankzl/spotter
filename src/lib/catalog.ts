@@ -1,4 +1,5 @@
 import catalogJson from "../../data/exercises.json";
+import { loadDB } from "./store";
 
 export interface CatalogExercise {
   id: string;
@@ -31,8 +32,13 @@ export const MUSCLE_GROUPS = [
   "Abs",
 ] as const;
 
+/** Lifts imported from Strong or Hevy that the catalog doesn't have (stored with the log). */
+function customLifts(): CatalogExercise[] {
+  return typeof window === "undefined" ? [] : (loadDB().custom ?? []);
+}
+
 export function getExercise(id: string): CatalogExercise {
-  const ex = BY_ID.get(id);
+  const ex = BY_ID.get(id) ?? customLifts().find((e) => e.id === id);
   if (!ex) throw new Error(`Unknown exercise id: ${id}`);
   return ex;
 }
@@ -54,6 +60,8 @@ export function resolveExercise(query: string, preferIds: string[] = []): Catalo
   if (!query) return null;
   const direct = BY_ID.get(query) ?? CATALOG.find((e) => e.name.toLowerCase() === query.toLowerCase());
   if (direct) return direct;
+  const custom = customLifts().find((e) => e.id === query || e.name.toLowerCase() === query.toLowerCase());
+  if (custom) return custom;
   const q = norm(query);
   if (!q) return null;
   const aliases: Record<string, string> = {

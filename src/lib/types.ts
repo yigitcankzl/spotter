@@ -1,3 +1,5 @@
+import type { CatalogExercise } from "./catalog";
+
 export interface LoggedSet {
   kg: number;
   reps: number;
@@ -30,4 +32,6 @@ export interface DB {
   lifter: { name: string; unit: "kg" };
   seededOn: string;
   sessions: Session[];
+  /** lifts imported from another app that the catalog doesn't have (import/apply.ts) */
+  custom?: CatalogExercise[];
 }
