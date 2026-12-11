@@ -1545,7 +1545,8 @@ a {
     font-size: 15px;
   }
   /* Room under the last set so the strip never hides it. */
-  .view:has(.rest.is-running) {
+  .view:has(.rest.is-running),
+  .view:has(.rest.is-finished) {
     padding-bottom: calc(var(--composer-h) + 200px);
   }
 }

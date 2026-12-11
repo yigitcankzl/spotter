@@ -2,13 +2,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PATTERNS, parseSketch, sketchProblems, sketchSvg } from "../src/lib/movements.ts";
-import { guardProgram, dropRef, adoptOrphans, listSectionChild, refreshPlanAfterSwap, useToolTitle, changedStatements, fixPlanTitle, hoistQueries, splitStatements, completeStatements, intentOf, statementNames } from "../src/lib/program-text.ts";
+import { guardProgram, dropRef, adoptOrphans, listSectionChild, refreshPlanAfterSwap, useToolTitle, changedStatements, fixPlanTitle, hoistQueries, splitStatements, completeStatements, statementNames } from "../src/lib/program-text.ts";
 
-const edits = ["make it shorter", "swap squats", "show 8 weeks instead", "add deadlift", "can you make this shorter", "remove the chart"];
-const fresh = ["what did I do last time?", "plan a 30-min workout, I'm short on time", "compare my squat and deadlift", "what are my PRs?", "my knee hurts", "how do I squat?", "How's my bench going?"];
-for (const q of edits) assert.equal(intentOf(q, true), "edit", q);
-for (const q of fresh) assert.equal(intentOf(q, true), "new", q);
-assert.equal(intentOf("make it shorter", false), "new");
 
 const partial = 'root = Screen("A", [b, c])\nb = Query("x", {a: "1\\n2"}, {})\nc = Section("S", [\n  d,\n';
 assert.equal(completeStatements(partial), 'root = Screen("A", [b, c])\nb = Query("x", {a: "1\\n2"}, {})');

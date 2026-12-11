@@ -107,24 +107,6 @@ export function statementNames(program: string): string[] {
   return [...program.matchAll(/^\s*(\$?[A-Za-z_][\w]*)\s*=/gm)].map((m) => m[1]);
 }
 
-const EDIT_START =
-  /^(make|change|swap|replace|switch|remove|drop|delete|hide|add|include|put|move|sort|only|just|use|shorten|keep|instead|without|also|and|but|less|more|fewer|bigger|smaller|shorter|longer|undo|rename|show (me )?(only|just|more|less|fewer|\d+))\b/;
-const EDIT_ANYWHERE = /\b(this screen|this one|instead|shorter|longer|on here|to this)\b/;
-const QUESTION_START = /^(what|how|when|why|which|who|where|compare|plan|my|i|i'm|im|is|am|are|do|did|does|should|show me my|give me|tell me)\b/;
-
-/**
- * New screen or edit of the open one, decided by the wording. "make it shorter" and
- * "swap squats" edit; questions ("what did I do last time?") open a new screen.
- * ponytail: keyword heuristic, a tiny classifier call if real users phrase edits differently.
- */
-export function intentOf(question: string, hasScreen: boolean): "new" | "edit" {
-  if (!hasScreen) return "new";
-  const q = question.toLowerCase().trim();
-  if (EDIT_ANYWHERE.test(q)) return "edit";
-  if (QUESTION_START.test(q)) return "new";
-  return EDIT_START.test(q) ? "edit" : "new";
-}
-
 /**
  * Keep blocks the model wrote but forgot to place: a bare `FollowUps([...])` line gets a name,
  * and any named component statement that nothing references is added to root's children.
