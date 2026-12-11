@@ -1,7 +1,7 @@
 # Spotter
 
 A strength-training log where the model (writing [OpenUI Lang](https://www.openui.com)) builds the screens of the daily loop:
-- your program, from how you say you train;
+- your program, from how you say you train or from the history you import;
 - the widgets on your home page;
 - the change card when something goes wrong mid-workout;
 - the summary;
@@ -11,7 +11,7 @@ The app checks every reply in code. Every weight comes from your log, through to
 
 Built for the Burn The Chat buildathon (Application track).
 
-![Day 8: home made of widgets, a mid-workout change on a phone, the summary and next time](shots/day8-sheet.jpg)
+![Day 9: a Hevy export in lb becomes a program, then a workout with lb plates, a change, the summary and next time](shots/day9-sheet.jpg)
 
 ## The main flow
 
@@ -66,15 +66,19 @@ Lifters have always logged sets in paper notebooks, so Spotter looks like one th
 
 ## Bring your history, kg or lb, offline
 
-- **Import from Strong or Hevy.** "Import from Strong or Hevy" on the welcome card or in the data menu opens a sheet: drop or pick the CSV the app exports. It is parsed in the browser (nothing is uploaded, no model). The preview shows the workouts, sets, date range, the unit, what was left out (warm-ups, timed and cardio sets, rest-timer and note rows), and every lift with how it matched the catalog: exact name, an alias table of Strong and Hevy names ("Bench Press (Barbell)", "Triceps Pushdown (Cable - Straight Bar)", "Seated Cable Row - V Grip (Cable)"), or a fuzzy word match marked "Close match, check it". Each lift has a picker to fix the match. Lifts that match nothing are kept as your own lifts with the plain sketch; their history, records and charts work like any other. Confirming replaces the demo data (or, once you have your own log, adds to it or replaces it). Two sample files (`public/samples/`) let anyone try it without an export.
+- **Import from Strong or Hevy.** "Import from Strong or Hevy" on the welcome card or in the data menu opens a sheet: drop or pick the CSV the app exports. It is parsed in the browser (nothing is uploaded, no model). The preview shows the workouts, sets, date range, the unit, what was left out (warm-ups, timed and cardio sets, rest-timer and note rows), and every lift with how it matched the catalog: exact name, an alias table of Strong and Hevy names ("Bench Press (Barbell)", "Triceps Pushdown (Cable - Straight Bar)", "Seated Cable Row - V Grip (Cable)"), or a fuzzy word match marked "Close match, check it". Each lift has a picker to fix the match. Lifts that match nothing are kept as your own lifts with the plain sketch; their history, records and charts work like any other. Confirming replaces the demo data and the demo program with it (or, once you have your own log, adds to it or replaces it). Two sample files (`public/samples/`) let anyone try it without an export.
 - **The formats, checked against real files.** Neither app publishes a column spec, so the parser was checked against export files people committed to public repos and against open-source importers (sources are cited at the top of `src/lib/import/formats.ts`). Columns are found by header name. It reads Strong's iOS layout (comma, `Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,Seconds,Notes,Workout Notes,RPE`, no unit column), its Android layout (`;`, every field quoted, `"Weight (kg)"` or `"Weight (lbs)"`), the older Android layout with `Weight Unit` per row, and Hevy's `workout_data.csv` (`weight_kg` or `weight_lbs`, dates like `5 Dec 2025, 11:37`). Strong's `W`/`D`/`F` set orders, `Rest Timer` and `Note` rows, Hevy's `warmup`/`dropset`/`failure` set types, quoted notes with commas and line breaks, CRLF and a BOM are handled.
 - **Unit detection.** Hevy and Strong's Android exports name their unit. Strong's iOS export doesn't, so Spotter guesses from the loads (82.5 and 61.25 read as kg; 135, 185 and 225, or a 300 lb deadlift, read as lb), says why, shows the heaviest squat in that unit so a wrong guess stands out, and lets you switch it.
 - **kg or lb.** Units, plates & export (data menu) switches the whole app. The log is always stored in kg; the tools return every number and label already in your unit (`src/lib/units.ts` wraps the tool provider), so the model never converts. Steppers move 2.5 kg or 5 lb (bigger program steps become 10 lb), suggested loads snap to whole 5 lb, and `log_set` weights are turned back into kg exactly, so 225 lb stays 225 lb.
 - **Plate calculator.** The same sheet sets your bar (20, 15 or 10 kg; 45, 35 or 25 lb) and which plates you have (25 to 1.25 kg, 45 to 2.5 lb). If your plates can't make a weight exactly, it says how close it gets. The model can draw it too, as the `PlateMath` block.
-- **Export.** Download CSV writes Strong's Android column layout with the weight unit in the header, so Spotter (or another Strong importer) reads it back; JSON backup writes the whole log and settings, and the import sheet restores it.
+- **A program from your history.** After an import with no program of your own, the sheet offers "Build my program from this history" (the program card on home offers it too). The browser sends the model the workouts you repeat in the last 8 weeks, as a ready `program_draft` days array: each workout's name, its usual lifts in order with their median SETSxREPS, in weekday order, plus how often you train. Lifts that aren't in the catalog are left out and named. The model writes the program screen; you edit and save it as usual, and today's plan follows it from then on, with weights from your imported sets.
+- **Light weeks are deloads.** An imported workout where most lifts (at least two) top out under 85% of their heaviest top set in the 3 sessions before it is marked as a deload, so charts draw it hollow and trends skip it, like the demo's deload. The Strong sample's light week (Nov 2 to 6) is marked; the Hevy sample has none.
+- **Export.** Download CSV writes Strong's Android column layout with the weight unit in the header, so Spotter (or another Strong importer) reads it back; JSON backup writes the whole log and settings, and the import sheet restores it. Reading your own export back skips the workouts already in the log (same day, lifts and set count).
 - **Installable and offline.** A web app manifest (standalone, paper colours, notebook-style icons drawn by `scripts/make-icons.mjs`) and a hand-written service worker (`public/sw.js`): the page is network-first with a cached copy, Next's hashed build files, fonts and icons are cache-first, and the files of the first visit are cached as soon as the worker is ready. With the log in localStorage, home, workout mode, logging sets and pinned screens work with no network; a question asked offline gets a note saying so. An "Offline" tag shows in the top bar or the side rail.
 
 Checked end to end on the production build, phone 390 px and desktop 1440 px: import each sample and see the history, records and charts; switch to lb and back; the plates in workout mode; reload offline and log a set; export, then import the export. [shots/import-sheet.jpg](shots/import-sheet.jpg)
+
+The whole loop on the merged build: import the Hevy sample in lb, build the program from it (model), workout mode with lb plates, "The bench is taken" (model), a swap from the menu, reload offline and log a set, finish (model), next time (model) and apply, then export and read the export back. Live model calls on the phone, the same replies replayed on desktop. [shots/day9-sheet.jpg](shots/day9-sheet.jpg)
 
 Latest polish (home spread, timer strip, tool titles): [shots/day4-sheet.jpg](shots/day4-sheet.jpg). Movement sketches in the app: [shots/day5-sheet.jpg](shots/day5-sheet.jpg). Workout mode: [shots/day6-sheet.jpg](shots/day6-sheet.jpg).
 
@@ -107,7 +111,7 @@ Fonts are self-hosted (Kalam, SIL OFL, in `src/app/fonts/`; Atkinson Hyperlegibl
   - a workout change must show a `plan_adjustment` Query in an `AdjustCard`;
   - a summary must contain `WorkoutSummary`.
 - **New screen or change.** Ask always opens a new screen. "Change this screen" sends the current program as context, and the server forwards only the statements that differ (the model often repeats unchanged lines). The browser merges them with `mergeStatements`. The server logs how many statements the model wrote and how many it sent.
-- **Swap.** Each exercise in the workout has a Swap menu with catalog alternatives for the same primary muscles, same movement and equipment first; picking one runs the `swap_exercise` mutation (only before any set of it is logged). Typing "swap front squat" gets a screen with the same alternatives (`swap_options` + `SwapList`).
+- **Swap.** Each exercise in the workout has a Swap menu with catalog alternatives for the same primary muscles, same movement and equipment first; picking one runs the `swap_exercise` mutation (only before any set of it is logged). Typing "swap front squat" gets a screen with the same alternatives (`swap_options` + `SwapList`). A lift named in a request about today ("swap squats") means the one in today's plan (Front Squat on Lower B) before the catalog's best match. A swapped-in lift starts from its own last top set; with no history, from a similar lift's e1RM (the lift it replaces first), scaled for the equipment and worked back to the target reps, rounded down; with nothing similar the weight field says "pick" instead of showing 0. Next-time advice skips a loaded lift logged at 0.
 - **Finish.** "Finish workout" opens a summary: sets, kg lifted compared with the same lifts last time, PRs hit today, and each lift against last time. Its Save button runs `finish_workout`, which ends the session, and then asks for the next-time screen.
 - **History, PRs, form.** "What did I do last time?" shows the last session lift by lift (`session_detail`). "What are my PRs?" shows the best e1RM per lift (`personal_records`). "How do I squat?" shows setup, steps and common mistakes from a short curated text set for 11 main lifts (`src/lib/form-guides.ts`), with its source line. Coaching phrases the model writes in Text or Note are removed by the guard. Other lifts show the wger description, or say there is no written guide when wger has none.
 - **Deloads.** On progress charts the line follows working sessions only; deload sessions are hollow markers on a strip under the plot, and change and trend skip them.
@@ -154,6 +158,9 @@ The key stays on the server: the browser calls `/api/screen`, which streams the 
 ## Known limits
 
 - The model's choices can be off (over-cautious pain changes; see the day 8 eval).
+- The first weight for a lift with no history uses fixed equipment ratios (barbell to one dumbbell 0.4, to a machine 0.8, same equipment 0.9), not per-lift strength data, so it is a conservative guess to adjust after the first set.
+- Deload marking is a rule on top sets; a week with lighter lifts for another reason (a new variation, an injury) can be marked too.
+- A program from history copies the workouts you repeated in the last 8 weeks; lifts not in the catalog (the Hevy sample's "Hip Adduction (Machine)") are left out of it.
 - The edit/new decision is a keyword heuristic.
 - Movement sketches are one figure per pattern or variant, so close lifts share a drawing (barbell and EZ-bar curl, pushdown and rope pushdown, calf raise standing and seated), and the wobbly ink filter has only been checked in Chromium.
 - Vibration and Wake Lock depend on the browser (no vibration on iPhone Safari).
