@@ -25,6 +25,7 @@ import {
   WorkoutSummaryView,
 } from "../components/blocks";
 import { MovementSketchView } from "../components/MovementSketch";
+import { PlateMathView } from "../components/PlateMath";
 import { ProgressChartView } from "../components/ProgressChart";
 import { RestTimerView } from "../components/RestTimer";
 import { SetLoggerView } from "../components/SetLogger";
@@ -213,6 +214,14 @@ const MovementSketch = defineComponent({
   component: ({ props }) => <MovementSketchView exercise={props.exercise} size={props.size === "small" ? "sm" : "lg"} />,
 });
 
+const PlateMath = defineComponent({
+  name: "PlateMath",
+  description:
+    "Drawn plate calculator for a barbell: the plates to load on each side for a weight, with the lifter's own bar and plates, e.g. \"20 kg bar + 20 + 10 + 2.5 each side\". weight = a weight number from a tool (already in the lifter's unit), e.g. ex.suggestedKg or ex.sets[0].kg from get_today_plan; never typed by you. title: optional short label (\"Set 1\").",
+  props: z.object({ weight: z.any(), title: z.string().optional() }),
+  component: ({ props }) => <PlateMathView weight={Number(props.weight) || 0} title={props.title} />,
+});
+
 const blockRefs = [
   StatRow.ref,
   Stat.ref,
@@ -235,6 +244,7 @@ const blockRefs = [
   SessionDetail.ref,
   FormGuide.ref,
   MovementSketch.ref,
+  PlateMath.ref,
 ] as const;
 
 const Section = defineComponent({
@@ -300,12 +310,13 @@ export const library = createLibrary({
     SessionDetail,
     FormGuide,
     MovementSketch,
+    PlateMath,
   ],
   componentGroups: [
     { name: "Layout", components: ["Screen", "Columns", "Section", "StatRow", "Stat", "Text", "Note", "FollowUps", "Button"] },
     {
       name: "Workout",
-      components: ["WorkoutProgress", "SetLogger", "RestTimer", "SwapList", "WorkoutSummary"],
+      components: ["WorkoutProgress", "SetLogger", "RestTimer", "SwapList", "WorkoutSummary", "PlateMath"],
       notes: [
         "- SetLogger and SwapList write to a $binding and then run an action; see the patterns below for the exact wiring.",
       ],
