@@ -3242,3 +3242,10 @@ a {
   .adv__row { grid-template-columns: auto minmax(0, 1fr); }
   .adv__next { grid-column: 2; align-items: flex-start; text-align: left; }
 }
+
+/* Day 10: a program renamed by an edit keeps its taps, and says so. */
+.pg__notice {
+  margin: 6px 0 10px;
+  font-size: 14px;
+  color: var(--ink-soft, #4a5470);
+}

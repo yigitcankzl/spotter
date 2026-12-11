@@ -75,7 +75,7 @@ export interface DB {
   /** the lifter's own program; undefined = the demo program, null = none yet (fresh log) */
   program?: Program | null;
   /** program screen state: edits made by tapping, keyed by program name, and the last draft shown */
-  draft?: { name: string; edits: ProgramEdit[]; last: Program | null };
+  draft?: { name: string; edits: ProgramEdit[]; last: Program | null; carry?: boolean };
   /** next-session weights the lifter accepted on the "Next time" screen, per exercise id */
   targets?: Record<string, { kg: number; action: "add" | "repeat" | "deload"; date: string }>;
   /** the last mid-workout change that was applied today, with what it replaced (for Undo) */

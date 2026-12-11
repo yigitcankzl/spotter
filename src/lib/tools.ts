@@ -1100,9 +1100,11 @@ function programDraft(args: Args) {
     }),
   };
 
-  // Lifts the lifter changed by tapping, kept across model edits of the same program (matched by name).
+  // Lifts the lifter changed by tapping, kept across model edits of the same program: matched by name, or
+  // carried over when "Change this screen" renamed it (the lifter is told, so no tap is lost silently).
   const db = loadDB();
-  const edits = db.draft && sameName(db.draft.name, name) ? db.draft.edits : [];
+  const renamed = !!db.draft && !sameName(db.draft.name, name) && !!db.draft.carry && db.draft.edits.length > 0;
+  const edits = db.draft && (sameName(db.draft.name, name) || db.draft.carry) ? db.draft.edits : [];
   for (const e of edits) applyEdit(program, e);
   const weekdays = spreadWeekdays(program.days.length);
   program.days.forEach((d, i) => {
@@ -1113,7 +1115,7 @@ function programDraft(args: Args) {
   });
   if (!db.draft || !sameName(db.draft.name, name) || programSig(db.draft.last ?? program) !== programSig(program) || !db.draft.last)
     updateDB((x) => {
-      x.draft = { name, edits, last: program };
+      x.draft = { name, edits, last: program, carry: x.draft?.carry };
     });
 
   const t = todayIso();
@@ -1175,11 +1177,21 @@ function programDraft(args: Args) {
     statusLabel: saved ? "Your active program" : "Draft: not saved yet",
     minutesTarget: minutes,
     warnings,
+    notice: renamed ? `Renamed from “${db.draft!.name}”: your ${edits.length} tap edit${edits.length === 1 ? "" : "s"} carried over` : "",
     days,
     totalSets: days.reduce((n, d) => n + d.sets, 0),
     editCount: edits.length,
     today: t,
   };
+}
+
+/** Called before each request: an edit of a program screen carries its taps across a rename; a new ask doesn't. */
+export function beginProgramRequest(editingProgram: boolean) {
+  const d = loadDB().draft;
+  if (d && !!d.carry !== editingProgram)
+    updateDB((x) => {
+      if (x.draft) x.draft.carry = editingProgram;
+    });
 }
 
 function editProgram(args: Args) {

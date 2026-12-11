@@ -3,7 +3,7 @@
 
 import { mergeStatements } from "@openuidev/react-lang";
 import { completeStatements, dedupeQueries, extractProgram, guardProgram, refreshPlanAfterSwap, repairProgram, STREAM_ERROR, type GuardKind } from "./program-text";
-import { programContext, workoutContext } from "./tools";
+import { beginProgramRequest, programContext, workoutContext } from "./tools";
 
 /** A reply worth one automatic retry: a provider error mid-stream, a timeout, or a reply the guard rejected. */
 export class RetryableError extends Error {}
@@ -31,6 +31,7 @@ export async function generate(o: GenerateOptions): Promise<string> {
   const q = o.question.trim();
   const base = o.base ?? "";
   const kind = o.kind ?? "screen";
+  beginProgramRequest(base.includes('"program_draft"'));
   const attempt = async (retry?: string) => {
     const ctrl = new AbortController();
     const cancel = () => ctrl.abort();

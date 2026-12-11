@@ -34,6 +34,7 @@ interface DraftLike {
   statusLabel?: string;
   goal?: string;
   warnings?: string[];
+  notice?: string;
   days?: Day[];
 }
 // No "value" key: the binding would unwrap {value} objects to the bare value.
@@ -80,6 +81,7 @@ export function ProgramEditorView({ draft, edit, onEdit, onSave }: { draft: Draf
         </span>
         {draft.goal ? <span className="pg__goal">You asked for: {draft.goal}</span> : null}
       </div>
+      {draft.notice ? <p className="pg__notice">{draft.notice}</p> : null}
       {draft.warnings?.length ? (
         <ul className="pg__warn">
           {draft.warnings.map((w) => (
