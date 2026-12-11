@@ -5,11 +5,11 @@
 // swap_exercise), so it needs no model call. Its own state (clock, current lift, rest) lives in
 // localStorage, so a reload or a minimise comes back to the same place.
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { reportStorageError, storageProblem, subscribe } from "@/lib/store";
 import { toolProvider } from "@/lib/tools";
 import { MovementSketchView } from "./MovementSketch";
-import { BackIcon, ChevronIcon, CloseIcon, PenTick, SwapIcon } from "./icons";
+import { BackIcon, ChevronIcon, CloseIcon, PencilIcon, PenTick, SwapIcon } from "./icons";
 
 // ── Mode state ──
 
@@ -164,7 +164,8 @@ function useWakeLock(on: boolean) {
 
 // ── The mode ──
 
-export function WorkoutModeHost({ onFinish }: { onFinish: () => void }) {
+/** askPanel: the "Ask" sheet (model-written change card), passed in by the app so this file needs no OpenUI library. */
+export function WorkoutModeHost({ onFinish, askPanel }: { onFinish: () => void; askPanel?: (close: () => void) => ReactNode }) {
   const mode = useWorkoutMode();
   const plan = usePlan();
   const now = useNow(!!mode);
@@ -190,10 +191,11 @@ export function WorkoutModeHost({ onFinish }: { onFinish: () => void }) {
       </button>
     );
   }
-  return <Mode mode={mode} plan={plan} now={now} elapsed={elapsed} onFinish={onFinish} />;
+  return <Mode mode={mode} plan={plan} now={now} elapsed={elapsed} onFinish={onFinish} askPanel={askPanel} />;
 }
 
-function Mode({ mode, plan, now, elapsed, onFinish }: { mode: ModeState; plan: Plan; now: number; elapsed: string; onFinish: () => void }) {
+function Mode({ mode, plan, now, elapsed, onFinish, askPanel }: { mode: ModeState; plan: Plan; now: number; elapsed: string; onFinish: () => void; askPanel?: (close: () => void) => ReactNode }) {
+  const [asking, setAsking] = useState(false);
   const list = plan.exercises;
   const firstOpen = Math.max(0, list.findIndex((e) => e.doneSets < e.totalSets));
   const index = mode.index < 0 || mode.index >= list.length ? firstOpen : mode.index;
@@ -319,6 +321,11 @@ function Mode({ mode, plan, now, elapsed, onFinish }: { mode: ModeState; plan: P
             {elapsed}
           </span>
         </div>
+        {askPanel ? (
+          <button type="button" className="btn btn--ghost btn--sm wm__ask-btn" onClick={() => setAsking(true)} aria-expanded={asking}>
+            <PencilIcon size={16} /> Ask
+          </button>
+        ) : null}
         <span className="wm__count">
           {plan.doneSets}/{plan.totalSets}
           <small>sets</small>
@@ -348,6 +355,8 @@ function Mode({ mode, plan, now, elapsed, onFinish }: { mode: ModeState; plan: P
           Rest’s up. Next set!
         </div>
       ) : null}
+
+      {asking && askPanel ? askPanel(() => setAsking(false)) : null}
 
       <div className="wm__layout">
         <nav className={`wm__overview ${overview ? "is-open" : ""}`} aria-label="All lifts">

@@ -1,13 +1,15 @@
 "use client";
 
-import { mergeStatements, Renderer, type OpenUIError } from "@openuidev/react-lang";
+import { Renderer, type OpenUIError } from "@openuidev/react-lang";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { library } from "@/lib/library";
-import { completeStatements, repairProgram, refreshPlanAfterSwap, dedupeQueries, extractProgram, guardProgram, screenTitle, STREAM_ERROR } from "@/lib/program-text";
+import { screenTitle, splitWidgets, toScreen, toWidget } from "@/lib/program-text";
+import { errorMessage, generate } from "@/lib/generate";
+import { HOME_REQUEST, loadWidgets, resetWidgets, saveWidgets, type HomeWidget } from "@/lib/home-widgets";
 import { loadDB, resetDemo, startFresh, storageProblem, subscribe } from "@/lib/store";
-import { adoptSampleProgram, homeSummary, programContext, toolProvider } from "@/lib/tools";
-import { ArrowUpIcon, CloseIcon, DumbbellIcon, PencilIcon, PenStar, PinIcon, RefreshIcon } from "./icons";
-import { WeekStripView } from "./blocks";
+import { adoptSampleProgram, homeSummary, toolProvider } from "@/lib/tools";
+import { ArrowUpIcon, BackIcon, CloseIcon, DumbbellIcon, PencilIcon, PinIcon, PlusIcon, RefreshIcon } from "./icons";
+import { WorkoutAsk } from "./WorkoutAsk";
 import { enterWorkoutMode, useWorkoutMode, WorkoutModeHost } from "./WorkoutMode";
 
 interface Pin {
@@ -43,9 +45,11 @@ const SUGGESTIONS = [
   "What are my PRs?",
   "How do I squat?",
   "My knee hurts, what can I do on leg day?",
+  "Put my squat chart on my home page",
 ];
 
-// The summary that workout mode's Finish opens: a fixed program, no model call.
+// Workout mode's Finish asks the model for the summary screen. This fixed program is the fallback
+// when that reply fails or doesn't contain the summary.
 const SUMMARY_PROGRAM = `root = Screen(sum.screenTitle, sum.subtitle, [card, prs])
 sum = Query("workout_summary", {}, {lifts: [], prs: []})
 save = Mutation("finish_workout", {})
@@ -63,13 +67,7 @@ function loadPins(): Pin[] {
   }
 }
 
-/** A reply worth one automatic retry: a provider error mid-stream, a timeout, or a screen the guard rejected. */
-class RetryableError extends Error {}
-const REQUEST_MS = 100_000;
-
-function todayLabel() {
-  return new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
-}
+const SUMMARY_REQUIRED = { test: /\bWorkoutSummary\(/, why: "a finish screen needs WorkoutSummary(sum, saveAction) over the workout_summary Query" };
 
 const useDbVersion = () => {
   const ver = useRef(0);
@@ -87,6 +85,9 @@ const useDbVersion = () => {
 export default function SpotterApp() {
   const [view, setView] = useState<View>({ kind: "home" });
   const [pins, setPins] = useState<Pin[]>([]);
+  const [widgets, setWidgets] = useState<HomeWidget[]>([]);
+  /** widgets just added by a "put X on my home page" reply, highlighted once */
+  const [fresh, setFresh] = useState<string[]>([]);
   const [input, setInput] = useState("");
   const [changing, setChanging] = useState(false);
   const [change, setChange] = useState("");
@@ -112,8 +113,9 @@ export default function SpotterApp() {
   }, [modeOpen]);
 
   useEffect(() => {
-    loadDB();
+    const db = loadDB();
     setPins(loadPins());
+    setWidgets(loadWidgets(db.demo));
     setMounted(true);
     // Development only: render a program from the URL without calling the model.
     if (process.env.NODE_ENV !== "production") {
@@ -127,100 +129,59 @@ export default function SpotterApp() {
     localStorage.setItem(PINS_KEY, JSON.stringify(next));
   };
 
+  /** Ask for a screen (or a patch of the open one). A home-page request becomes widgets on home. */
   const ask = useCallback(
-    async (question: string, mode: "new" | "edit" = "new") => {
+    async (question: string, mode: "new" | "edit" = "new", opts: { fallback?: string; require?: { test: RegExp; why: string } } = {}) => {
       const q = question.trim();
       if (!q) return;
       setChanging(false);
       abortRef.current?.abort();
+      const ctrl = (abortRef.current = new AbortController());
       const id = ++requestRef.current;
       const stale = () => requestRef.current !== id;
       const base = mode === "edit" && view.kind === "screen" && view.program ? view.program : null;
+      const kind = !base && HOME_REQUEST.test(q) ? "widget" : "screen";
       setErrors([]);
       setInput("");
       if (!base) setRenderKey((k) => k + 1);
       setView({ kind: "screen", question: q, program: base ?? "", streamText: "", base, streaming: true, pinId: null, error: null });
       if (!base) mainRef.current?.scrollTo({ top: 0 });
-
-      // One request to the model. Returns the checked program, or throws (RetryableError: worth one more try).
-      const attempt = async (retry?: string) => {
-        const ctrl = new AbortController();
-        abortRef.current = ctrl;
-        let raw = "";
-        let frame = 0;
-        // Render only finished statements, so each Query runs as soon as its line is complete.
-        // An edit shows the current screen with the finished part of the patch merged in.
-        const flush = () => {
-          frame = 0;
-          const done = guardProgram(repairProgram(completeStatements(extractProgram(raw))), q, base ?? "", false).program;
-          const text = base ? (done ? refreshPlanAfterSwap(mergeStatements(base, done)) : base) : done;
-          setView((v) => (v.kind === "screen" && v.streaming ? { ...v, streamText: text } : v));
-        };
-        let timedOut = false;
-        const timer = setTimeout(() => {
-          timedOut = true;
-          ctrl.abort();
-        }, REQUEST_MS);
-        try {
-          const res = await fetch("/api/screen", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ question: q, current: base ?? undefined, todayLabel: todayLabel(), program: programContext(), retry }),
-            signal: ctrl.signal,
-          });
-          if (!res.ok || !res.body) {
-            const msg = (await res.json().catch(() => null))?.error ?? "Something went wrong.";
-            throw new Error(msg);
-          }
-          const reader = res.body.getReader();
-          const decoder = new TextDecoder();
-          for (;;) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            raw += decoder.decode(value, { stream: true });
-            if (raw.includes(STREAM_ERROR)) break;
-            if (!frame) frame = requestAnimationFrame(flush);
-          }
-          if (frame) cancelAnimationFrame(frame);
-          if (raw.includes(STREAM_ERROR))
-            throw new RetryableError(raw.includes(`${STREAM_ERROR}timeout`) ? "The model took too long to answer." : "The model stopped in the middle of its reply.");
-          const checked = guardProgram(dedupeQueries(repairProgram(extractProgram(raw))), q, base ?? "");
-          if (checked.removed.length) console.info("[spotter] removed from the reply:", checked.removed.join("; "));
-          if (checked.fatal) throw new RetryableError(checked.fatal);
-          const merged = base ? dedupeQueries(refreshPlanAfterSwap(mergeStatements(base, checked.program))) : checked.program;
-          if (!/^\s*root\s*=/m.test(merged)) throw new RetryableError("there was no root = Screen(...) statement");
-          return merged;
-        } catch (err) {
-          if (timedOut) throw new RetryableError("The model took too long to answer.");
-          throw err;
-        } finally {
-          clearTimeout(timer);
-        }
-      };
-
       try {
-        let program: string;
-        try {
-          program = await attempt();
-        } catch (err) {
-          if (stale() || !(err instanceof RetryableError)) throw err;
-          // One automatic retry, telling the model what was wrong. The half-built screen is cleared.
-          console.info(`[spotter] retrying once: ${err.message}`);
-          setView((v) => (v.kind === "screen" ? { ...v, streamText: "", retrying: true } : v));
-          program = await attempt(err.message);
-        }
+        const program = await generate({
+          question: q,
+          kind,
+          base,
+          require: opts.require,
+          signal: ctrl.signal,
+          onPartial: (text) => !stale() && setView((v) => (v.kind === "screen" && v.streaming ? { ...v, streamText: text } : v)),
+          // The half-built screen is cleared while the model is asked once more.
+          onRetry: () => !stale() && setView((v) => (v.kind === "screen" ? { ...v, streamText: "", retrying: true } : v)),
+        });
         if (stale()) return;
-        setView((v) =>
-          v.kind === "screen" ? { ...v, program, streamText: "", base: null, streaming: false, retrying: false } : v,
-        );
+        if (kind === "widget") {
+          // Each widget of the reply goes on home as its own program; home opens with them first.
+          const added = splitWidgets(program).map((p, i) => ({ id: `w-${Date.now().toString(36)}-${i}`, question: q, program: p }));
+          if (added.length) {
+            setFresh(added.map((w) => w.id));
+            setWidgets((list) => {
+              const next = [...added, ...list];
+              saveWidgets(next);
+              return next;
+            });
+            setView({ kind: "home" });
+            mainRef.current?.scrollTo({ top: 0 });
+            return;
+          }
+        }
+        setView((v) => (v.kind === "screen" ? { ...v, program, streamText: "", base: null, streaming: false, retrying: false } : v));
       } catch (err) {
         if (stale()) return;
-        const msg =
-          err instanceof RetryableError
-            ? `${/^[A-Z]/.test(err.message) ? err.message : "The screen didn’t come out right."} Try again in a moment.`
-            : err instanceof TypeError
-              ? "Couldn’t reach Spotter’s server. Check the connection and try again."
-              : (err as Error).message;
+        if (opts.fallback) {
+          console.info(`[spotter] using the fixed screen: ${(err as Error).message}`);
+          setView((v) => (v.kind === "screen" ? { ...v, program: opts.fallback!, streamText: "", base: null, streaming: false, retrying: false } : v));
+          return;
+        }
+        const msg = errorMessage(err);
         setView((v) =>
           v.kind === "screen"
             ? { ...v, streaming: false, retrying: false, program: base ?? "", base: null, streamText: "", error: msg }
@@ -239,13 +200,8 @@ export default function SpotterApp() {
     mainRef.current?.scrollTo({ top: 0 });
   };
 
-  const openSummary = () => {
-    cancelAsk();
-    setErrors([]);
-    setView({ kind: "screen", question: "Finish my workout", program: SUMMARY_PROGRAM, streamText: "", base: null, streaming: false, pinId: null, error: null });
-    setRenderKey((k) => k + 1);
-    mainRef.current?.scrollTo({ top: 0 });
-  };
+  // The summary is written by the model like any screen; the fixed program covers a failed reply.
+  const openSummary = () => ask("Finish my workout", "new", { fallback: SUMMARY_PROGRAM, require: SUMMARY_REQUIRED });
 
   const pinCurrent = () => {
     if (view.kind !== "screen" || view.streaming || !view.program) return;
@@ -265,6 +221,19 @@ export default function SpotterApp() {
     setView({ ...view, pinId: pin.id });
   };
 
+  const saveHome = (next: HomeWidget[]) => {
+    setWidgets(next);
+    saveWidgets(next);
+  };
+  const addPinToHome = (pin: Pin) => saveHome([{ id: `w-${Date.now().toString(36)}`, question: pin.question, program: toWidget(pin.program) }, ...widgets]);
+  const openWidget = (w: HomeWidget) => {
+    cancelAsk();
+    setErrors([]);
+    setView({ kind: "screen", question: w.question, program: toScreen(w.program), streamText: "", base: null, streaming: false, pinId: null, error: null });
+    setRenderKey((k) => k + 1);
+    mainRef.current?.scrollTo({ top: 0 });
+  };
+
   const goHome = () => {
     cancelAsk();
     setView({ kind: "home" });
@@ -279,6 +248,8 @@ export default function SpotterApp() {
     if (!confirm(msg)) return;
     if (action === "demo") resetDemo();
     else startFresh();
+    resetWidgets(action === "demo");
+    setWidgets(loadWidgets(action === "demo"));
     // After "Start fresh" the home screen explains the empty log once.
     if (action === "fresh") localStorage.removeItem(WELCOME_KEY);
     else localStorage.setItem(WELCOME_KEY, "1");
@@ -296,7 +267,10 @@ export default function SpotterApp() {
   const onError = useCallback((errs: OpenUIError[]) => setErrors(errs), []);
   const onAction = useCallback(
     (event: { type: string; humanFriendlyMessage?: string }) => {
-      if (event.type === "continue_conversation" && event.humanFriendlyMessage) ask(event.humanFriendlyMessage, "new");
+      if (event.type !== "continue_conversation" || !event.humanFriendlyMessage) return;
+      // The Finish button on a workout screen gets the same summary as workout mode's Finish.
+      if (/^finish my workout$/i.test(event.humanFriendlyMessage)) openSummary();
+      else ask(event.humanFriendlyMessage, "new");
     },
     [ask],
   );
@@ -332,7 +306,7 @@ export default function SpotterApp() {
             This browser isn’t saving your log (storage is full or blocked). What you log now is lost when the tab closes.
           </div>
         ) : null}
-        {mounted ? <WorkoutModeHost onFinish={openSummary} /> : null}
+        {mounted ? <WorkoutModeHost onFinish={openSummary} askPanel={(close) => <WorkoutAsk onClose={close} />} /> : null}
         {pins.length ? (
           <div className="pinrow">
             <PinList pins={pins} activeId={view.kind === "screen" ? view.pinId : null} onOpen={openPin} horizontal />
@@ -341,7 +315,19 @@ export default function SpotterApp() {
 
         <main className="view">
           {view.kind === "home" ? (
-            mounted ? <Home key={dbVersion} onAsk={(q) => ask(q)} onData={onData} /> : null
+            mounted ? (
+              <Home
+                key={dbVersion}
+                onAsk={(q) => ask(q)}
+                onData={onData}
+                widgets={widgets}
+                fresh={fresh}
+                onWidgets={saveHome}
+                onOpenWidget={openWidget}
+                pins={pins}
+                onAddPin={addPinToHome}
+              />
+            ) : null
           ) : (
             <div className="screen-wrap">
               <div className="screen-bar">
@@ -550,8 +536,26 @@ function Attribution() {
   );
 }
 
-function Home({ onAsk, onData }: { onAsk: (q: string) => void; onData: (a: "demo" | "fresh") => void }) {
-  const { plan, week, records, recentCount, last } = useMemo(() => homeSummary(), []);
+function Home({
+  onAsk,
+  onData,
+  widgets,
+  fresh,
+  onWidgets,
+  onOpenWidget,
+  pins,
+  onAddPin,
+}: {
+  onAsk: (q: string) => void;
+  onData: (a: "demo" | "fresh") => void;
+  widgets: HomeWidget[];
+  fresh: string[];
+  onWidgets: (next: HomeWidget[]) => void;
+  onOpenWidget: (w: HomeWidget) => void;
+  pins: Pin[];
+  onAddPin: (p: Pin) => void;
+}) {
+  const { plan } = useMemo(() => homeSummary(), []);
   const db = loadDB();
   const [welcome, setWelcome] = useState(() => !localStorage.getItem(WELCOME_KEY));
   const dismiss = () => {
@@ -561,140 +565,218 @@ function Home({ onAsk, onData }: { onAsk: (q: string) => void; onData: (a: "demo
   const hour = new Date().getHours();
   const greet = hour < 5 ? "Up late" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
   const name = db.demo ? db.lifter.name : "";
+  const onHome = new Set(widgets.map((w) => w.question));
+  const addable = pins.filter((p) => !onHome.has(p.question)).slice(0, 4);
+  const move = (i: number, d: number) => {
+    const j = i + d;
+    if (j < 0 || j >= widgets.length) return;
+    const next = [...widgets];
+    [next[i], next[j]] = [next[j], next[i]];
+    onWidgets(next);
+  };
   return (
-    // Two pages of the notebook on desktop: today on the left, questions and recent entries on the right.
-    <div className="home">
-      <div className="home__page">
-        <div className="home__greet">
-          <span>{plan.dateLabel}</span>
-          <h1>{name ? `${greet}, ${name}` : greet}</h1>
-        </div>
-        {welcome ? (
-          <div className="welcome" role="note">
-            <div className="welcome__title">{db.demo ? "You’re looking at demo data" : "Your log is empty"}</div>
-            <p>
-              {db.demo
-                ? "Spotter comes with 8 weeks of generated history for a sample lifter so every screen has something to show. It lives only in this browser. Ask Spotter anything, or start with an empty log."
-                : "Start with your program: describe how you train and Spotter writes it as a screen you can edit. Your sets stay in this browser."}
-            </p>
-            <div className="welcome__btns">
-              <button className="btn btn--primary btn--sm" onClick={dismiss}>
-                {db.demo ? "Explore the demo" : "Got it"}
-              </button>
-              {db.demo ? (
-                <button className="btn btn--ghost btn--sm" onClick={() => onData("fresh")}>
-                  Start fresh
-                </button>
-              ) : null}
-            </div>
+    // Written by hand: the greeting and today's card. Everything under it is the lifter's widgets.
+    <div className="home home--widgets">
+      <div className="home__top">
+        <div className="home__lead">
+          <div className="home__greet">
+            <span>{plan.dateLabel}</span>
+            <h1>{name ? `${greet}, ${name}` : greet}</h1>
           </div>
-        ) : null}
+          {welcome ? (
+            <div className="welcome" role="note">
+              <div className="welcome__title">{db.demo ? "You’re looking at demo data" : "Your log is empty"}</div>
+              <p>
+                {db.demo
+                  ? "Spotter comes with 8 weeks of generated history for a sample lifter so every screen has something to show. It lives only in this browser. Ask Spotter anything, or start with an empty log."
+                  : "Start with your program: describe how you train and Spotter writes it as a screen you can edit. Your sets stay in this browser."}
+              </p>
+              <div className="welcome__btns">
+                <button className="btn btn--primary btn--sm" onClick={dismiss}>
+                  {db.demo ? "Explore the demo" : "Got it"}
+                </button>
+                {db.demo ? (
+                  <button className="btn btn--ghost btn--sm" onClick={() => onData("fresh")}>
+                    Start fresh
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+        </div>
         {plan.needsProgram ? (
           <ProgramStart onAsk={onAsk} />
         ) : (
-        <>
-        <button className="today-card" onClick={() => (plan.status === "done" ? onAsk("What should I do today?") : enterWorkoutMode())}>
-          <div className="today-card__kicker">{plan.scheduledToday ? "Today" : "Next up"}</div>
-          <div className="today-card__title">{plan.day}</div>
-          <div className="today-card__meta">
-            {plan.exercises.length} lifts · {plan.totalSets} sets · ~{plan.estMinutes} min
-          </div>
-          <div className="today-card__lifts">{plan.exercises.slice(0, 3).map((e) => e.name).join(" · ")}…</div>
-          <span className="today-card__cta">
-            {plan.status === "done" ? "See today’s workout" : plan.doneSets > 0 ? "Continue workout" : "Start workout"}{" "}
-            <ArrowUpIcon size={16} style={{ transform: "rotate(90deg)" }} />
-          </span>
-        </button>
-        <div className="home__links">
-          {plan.status === "done" ? null : (
-            <button className="home__plan" onClick={() => onAsk("What should I do today?")}>
-              Today’s plan on one screen
+          <div className="home__today">
+            <button className="today-card" onClick={() => (plan.status === "done" ? onAsk("What should I do today?") : enterWorkoutMode())}>
+              <div className="today-card__kicker">{plan.scheduledToday ? "Today" : "Next up"}</div>
+              <div className="today-card__title">{plan.day}</div>
+              <div className="today-card__meta">
+                {plan.exercises.length} lifts · {plan.totalSets} sets · ~{plan.estMinutes} min
+              </div>
+              <div className="today-card__lifts">{plan.exercises.slice(0, 3).map((e) => e.name).join(" · ")}…</div>
+              <span className="today-card__cta">
+                {plan.status === "done" ? "See today’s workout" : plan.doneSets > 0 ? "Continue workout" : "Start workout"}{" "}
+                <ArrowUpIcon size={16} style={{ transform: "rotate(90deg)" }} />
+              </span>
             </button>
-          )}
-          <button className="home__plan" onClick={() => onAsk("Show my program so I can change it")}>
-            Your program: {plan.program}
-          </button>
-        </div>
-        </>
+            <div className="home__links">
+              {plan.status === "done" ? null : (
+                <button className="home__plan" onClick={() => onAsk("What should I do today?")}>
+                  Today’s plan on one screen
+                </button>
+              )}
+              <button className="home__plan" onClick={() => onAsk("Show my program so I can change it")}>
+                Your program: {plan.program}
+              </button>
+            </div>
+          </div>
         )}
-        <div className="home__week">
-          <div>
-            <b>{week.sessionsLabel}</b>
-            <span>workouts this week</span>
-          </div>
-          <div>
-            <b>{week.sets}</b>
-            <span>sets</span>
-          </div>
-          <div>
-            <b>{week.volumeKg.toLocaleString("en-US")}</b>
-            <span>kg lifted</span>
-          </div>
-        </div>
-        <div className="home__strip">
-          <WeekStripView week={week} />
-        </div>
-        {last.found ? (
-          <section className="home__block">
-            <div className="home__label">Last workout</div>
-            <button className="home__entry" onClick={() => onAsk("What did I do last time?")}>
-              <span className="home__entry-head">
-                <b>{last.title}</b>
-                <span>{last.subtitle}</span>
-              </span>
-              <span className="home__entry-nums">
-                {last.setsLabel} · {last.volumeLabel}
-              </span>
-              <span className="home__entry-lifts">
-                {(last.lifts ?? []).slice(0, 3).map((l) => (
-                  <span key={l.name}>
-                    {l.name} <em>{l.top}</em>
-                  </span>
-                ))}
-              </span>
-            </button>
-          </section>
-        ) : null}
       </div>
 
-      <div className="home__page home__page--right">
-        <div className="home__ask">
-          <div className="home__label">Ask Spotter</div>
-          <div className="home__chips">
-            {SUGGESTIONS.map((q) => (
-              <button key={q} className="chip chip--lg" onClick={() => onAsk(q)}>
-                {q}
+      <section className="home__widgets" aria-label="Your home widgets">
+        {widgets.length ? (
+          <div className="widget-grid">
+            {widgets.map((w, i) => (
+              <WidgetTile
+                key={w.id}
+                widget={w}
+                isNew={fresh.includes(w.id)}
+                first={i === 0}
+                last={i === widgets.length - 1}
+                onMove={(d) => move(i, d)}
+                onRemove={() => onWidgets(widgets.filter((x) => x.id !== w.id))}
+                onChange={(program) => onWidgets(widgets.map((x) => (x.id === w.id ? { ...x, program } : x)))}
+                onOpen={() => onOpenWidget(w)}
+                onAsk={onAsk}
+              />
+            ))}
+          </div>
+        ) : (
+          <p className="home__empty">Your home page is yours: ask “Put my squat chart on my home page”, or add a pinned screen.</p>
+        )}
+        {addable.length ? (
+          <div className="home__addpins">
+            <span>Add a pinned screen:</span>
+            {addable.map((p) => (
+              <button key={p.id} className="chip" onClick={() => onAddPin(p)}>
+                <PlusIcon size={14} /> {p.title}
               </button>
             ))}
           </div>
-        </div>
-        {records.length ? (
-          <section className="home__block">
-            <div className="home__label">Recent records</div>
-            <ul className="home__recs">
-              {records.map((r) => (
-                <li key={r.id}>
-                  <button onClick={() => onAsk(`How's my ${r.exercise} going?`)}>
-                    <PenStar size={20} />
-                    <span className="home__rec-name">
-                      {r.exercise}
-                      <small>
-                        {r.topSet} · {r.label}
-                      </small>
-                    </span>
-                    <b>{r.e1rm} kg</b>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {recentCount > records.length ? (
-              <button className="home__more" onClick={() => onAsk("What are my PRs?")}>
-                {recentCount - records.length} more in the last 2 weeks
-              </button>
-            ) : null}
-          </section>
         ) : null}
+      </section>
+
+      <div className="home__ask">
+        <div className="home__label">Ask Spotter</div>
+        <div className="home__chips">
+          {SUGGESTIONS.map((q) => (
+            <button key={q} className="chip" onClick={() => onAsk(q)}>
+              {q}
+            </button>
+          ))}
+        </div>
       </div>
+    </div>
+  );
+}
+
+/** One widget on home: its own OpenUI program, rendered with fresh data, with move / change / open / remove. */
+function WidgetTile({
+  widget,
+  isNew,
+  first,
+  last,
+  onMove,
+  onRemove,
+  onChange,
+  onOpen,
+  onAsk,
+}: {
+  widget: HomeWidget;
+  isNew: boolean;
+  first: boolean;
+  last: boolean;
+  onMove: (d: number) => void;
+  onRemove: () => void;
+  onChange: (program: string) => void;
+  onOpen: () => void;
+  onAsk: (q: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState("");
+  const [error, setError] = useState("");
+  const [key, setKey] = useState(0);
+  const change = async () => {
+    const q = text.trim();
+    if (!q || busy) return;
+    setBusy(true);
+    setError("");
+    setEditing(false);
+    try {
+      const program = await generate({ question: q, kind: "widget", base: widget.program, onPartial: setPreview });
+      onChange(program);
+      setText("");
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setPreview("");
+      setBusy(false);
+      setKey((k) => k + 1);
+    }
+  };
+  return (
+    <div className={`tile ${isNew ? "is-new" : ""} ${busy ? "is-busy" : ""}`}>
+      <div className="tile__tools">
+        <button type="button" onClick={() => onMove(-1)} disabled={first} aria-label="Move earlier" title="Move earlier">
+          <BackIcon size={14} />
+        </button>
+        <button type="button" onClick={() => onMove(1)} disabled={last} aria-label="Move later" title="Move later">
+          <BackIcon size={14} style={{ transform: "rotate(180deg)" }} />
+        </button>
+        <button type="button" onClick={() => setEditing((e) => !e)} aria-expanded={editing} aria-label="Change this widget" title="Change this widget">
+          <PencilIcon size={14} />
+        </button>
+        <button type="button" onClick={onOpen} aria-label="Open as a screen" title="Open as a screen">
+          <ArrowUpIcon size={14} style={{ transform: "rotate(45deg)" }} />
+        </button>
+        <button type="button" onClick={onRemove} aria-label="Remove from home" title="Remove from home">
+          <CloseIcon size={14} />
+        </button>
+      </div>
+      {editing ? (
+        <form
+          className="change-form tile__change"
+          onSubmit={(e) => {
+            e.preventDefault();
+            change();
+          }}
+        >
+          <input autoFocus value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setEditing(false)} placeholder="Change this widget: “show 12 weeks”, “only the chart”…" aria-label="Change this widget" maxLength={300} />
+          <button type="submit" className="btn btn--primary btn--sm" disabled={!text.trim()}>
+            Change
+          </button>
+        </form>
+      ) : null}
+      {busy ? (
+        <div className="stream-status" role="status">
+          <span className="stream-status__bar" />
+          Changing this widget…
+        </div>
+      ) : null}
+      {error ? <p className="adj__warn">{error}</p> : null}
+      <Renderer
+        key={key}
+        library={library}
+        response={preview || widget.program}
+        isStreaming={false}
+        toolProvider={toolProvider}
+        onAction={(e: { type: string; humanFriendlyMessage?: string }) => e.type === "continue_conversation" && e.humanFriendlyMessage && onAsk(e.humanFriendlyMessage)}
+      >
+        <Renderer.Content style={{ opacity: 1 }} />
+      </Renderer>
     </div>
   );
 }
