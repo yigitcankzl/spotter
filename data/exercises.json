@@ -182,7 +182,8 @@
     "Triceps"
    ],
    "equipment": [
-    "Barbell"
+    "Barbell",
+    "Bench"
    ],
    "category": "Chest",
    "description": "Put your legs up on a separate Bench and press with no leg drive",
@@ -246,7 +247,8 @@
    ],
    "secondary": [],
    "equipment": [
-    "Dumbbell"
+    "Dumbbell",
+    "Bench"
    ],
    "category": "Chest",
    "description": "Take two dumbbells and lay on a bench, make sure the feet are firmly on the ground and your back is not arched, but has good contact with the bench. The arms are stretched in front of you, about shoulder wide. Bend now the arms a bit and let them down with a half-circle movement to the side. Without changing the angle of the elbow bring them in a fluid movement back up.",
@@ -1689,7 +1691,8 @@
     "Chest"
    ],
    "equipment": [
-    "Barbell"
+    "Barbell",
+    "Bench"
    ],
    "category": "Arms",
    "description": "The JM press keeps your shoulders stationary, relying on the elbow flexion and extension to move the weight using your triceps strength. That means you get all the benefits of the best triceps-strengthening exercises without overtaxing that delicate shoulder joint. Classic win-win!",
@@ -2361,7 +2364,8 @@
    ],
    "secondary": [],
    "equipment": [
-    "Dumbbell"
+    "Dumbbell",
+    "Bench"
    ],
    "category": "Legs",
    "description": "This exercise involves sitting on the ground with a dumbbell resting on the hips, then thrusting the hips upward while squeezing the glutes. It is a great exercise for strengthening the glutes and improving hip mobility.",
