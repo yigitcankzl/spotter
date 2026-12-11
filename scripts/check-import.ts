@@ -7,7 +7,8 @@ register("./node-hooks.mjs", import.meta.url);
 const { parseCsv, sniffDelimiter } = await import("../src/lib/import/csv.ts");
 const { parseExport, parseWhen, parseDuration, num } = await import("../src/lib/import/formats.ts");
 const { matchExercise } = await import("../src/lib/import/match.ts");
-const { previewImport, buildSessions } = await import("../src/lib/import/apply.ts");
+const { previewImport, buildSessions, markDeloads } = await import("../src/lib/import/apply.ts");
+const { resolveInPlan } = await import("../src/lib/catalog.ts");
 const { toStrongCsv } = await import("../src/lib/export.ts");
 const { plateMath } = await import("../src/lib/plates.ts");
 const units = await import("../src/lib/units.ts");
@@ -152,5 +153,25 @@ assert.equal(units.toUnit(dl2.sets[0].kg, "lb"), 350, "kg export keeps 350 lb ex
 const csvLb = toStrongCsv(db, "lb");
 assert.ok(csvLb.includes('"Weight (lbs)"') && csvLb.includes('"Deadlift";"1";"350"'));
 assert.equal(previewImport(csvLb).file.unit, "lb");
+
+// ── Deloads in an import ──
+// The Strong sample has one light week (Nov 2-6); the Hevy sample has none.
+const strongSessions = buildSessions(strong, "kg").sessions;
+assert.equal(markDeloads(strongSessions), 3);
+assert.deepEqual(strongSessions.filter((x) => x.deload).map((x) => x.date), ["2026-11-02", "2026-11-04", "2026-11-06"]);
+assert.equal(markDeloads(buildSessions(hevy, "lb").sessions), 0);
+{
+  const at = (date: string, kgs: number[]) => ({ id: date, date, dayKey: "log:A", status: "done" as const, exercises: kgs.map((kg, i) => ({ exerciseId: `l${i}`, sets: [{ kg, reps: 5, done: true }] })) });
+  // two of three lifts at ~70%: a deload; one lift light (a bad day) is not.
+  const s = [at("2026-01-01", [100, 60, 40]), at("2026-01-08", [70, 42, 40]), at("2026-01-15", [100, 45, 40]), at("2026-01-22", [102, 60, 40])];
+  markDeloads(s);
+  assert.deepEqual(s.map((x) => !!x.deload), [false, true, false, false]);
+}
+
+// ── Names in today's plan win ──
+assert.equal(resolveInPlan("squats", ["front-squat", "bulgarian-split-squat", "deadlift"])?.id, "front-squat");
+assert.equal(resolveInPlan("squat", ["back-squat", "front-squat"])?.id, "back-squat");
+assert.equal(resolveInPlan("bench", ["incline-bench-press", "overhead-press"])?.id, "incline-bench-press");
+assert.equal(resolveInPlan("deadlift", ["back-squat"])?.id, "deadlift");
 
 console.log(`check-import: ok (Strong ${strong.sessions} workouts, Hevy ${hevy.sessions}, Android ${android.sessions})`);

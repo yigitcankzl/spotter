@@ -133,6 +133,38 @@ export function buildSessions(p: ImportPreview, unit: Unit): { sessions: Session
 }
 
 /**
+ * Marks light weeks as deloads, so charts and the overload rule treat them like the demo's deload:
+ * a session is a deload when most of its lifts (at least two) top out under 85% of that lift's
+ * heaviest top set in the 3 sessions before it (within 6 weeks). Sessions already marked stay.
+ */
+export function markDeloads(sessions: Session[]) {
+  const sorted = [...sessions].sort((a, b) => a.date.localeCompare(b.date));
+  const tops = new Map<string, { date: string; kg: number }[]>();
+  for (const s of sorted) {
+    let compared = 0;
+    let light = 0;
+    for (const e of s.exercises) {
+      const top = Math.max(0, ...e.sets.filter((x) => x.done).map((x) => x.kg));
+      if (top <= 0) continue;
+      const cutoff = new Date(Date.parse(s.date) - 42 * 864e5).toISOString().slice(0, 10);
+      const before = (tops.get(e.exerciseId) ?? []).filter((t) => t.date >= cutoff).slice(-3);
+      if (before.length) {
+        compared++;
+        if (top < 0.85 * Math.max(...before.map((t) => t.kg))) light++;
+      }
+    }
+    if (!s.deload && light >= 2 && light > compared / 2) s.deload = true;
+    // A deload doesn't count as the working weight the next sessions are compared with.
+    if (s.deload) continue;
+    for (const e of s.exercises) {
+      const top = Math.max(0, ...e.sets.filter((x) => x.done).map((x) => x.kg));
+      if (top > 0) tops.set(e.exerciseId, [...(tops.get(e.exerciseId) ?? []), { date: s.date, kg: top }]);
+    }
+  }
+  return sessions.filter((s) => s.deload).length;
+}
+
+/**
  * Writes the import into the log. "replace" swaps out everything (the demo data, or the lifter's own
  * log when they ask); "merge" adds to their log and skips workouts already there (same id).
  */
@@ -145,10 +177,13 @@ export function applyImport(p: ImportPreview, unit: Unit, mode: "replace" | "mer
     db.demo = false;
     db.lifter = { ...db.lifter, name: mode === "merge" ? db.lifter.name : "" };
     db.sessions = [...keep, ...added].sort((a, b) => a.date.localeCompare(b.date));
+    markDeloads(db.sessions);
+    // The demo program doesn't belong to an imported log: today's plan waits for the lifter's own.
+    if (db.program === undefined) db.program = null;
     const customs = new Map((mode === "merge" ? db.custom ?? [] : []).map((c) => [c.id, c]));
     for (const c of custom) customs.set(c.id, c);
     db.custom = [...customs.values()];
-    return { added: added.length, skipped: sessions.length - added.length, custom: custom.length };
+    return { added: added.length, skipped: sessions.length - added.length, custom: custom.length, deloads: added.filter((x) => x.deload).length };
   });
 }
 
