@@ -152,7 +152,7 @@
    "id": "dumbbell-floor-press",
    "name": "Dumbbell Floor Press",
    "pattern": "horizontal push",
-   "sketch": "bench",
+   "sketch": "bench:floor",
    "primary": [
     "Chest"
    ],

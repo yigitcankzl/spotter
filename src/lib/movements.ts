@@ -252,6 +252,7 @@ const HIP_THRUST: Def = (kit) => {
 
 const BENCH: Def = (kit, variant) => {
   if (variant === "incline") return INCLINE(kit, variant);
+  if (variant === "floor") return FLOOR_PRESS(kit, variant);
   const sh: Pt = [27, 67];
   const frames = ([[29, 35.5], [33, 61]] as Pt[]).map((hand, i) => {
     const out: Shape[] = [];
@@ -260,6 +261,19 @@ const BENCH: Def = (kit, variant) => {
     return out;
   }) as [Shape[], Shape[]];
   return { view: [0, 0, 100], kit: bench(10, 62, 71.5), frames, arrow: arrow([12, 56], [12, 30], -4) };
+};
+
+// Floor press: lying on the floor, knees bent and feet flat; the upper arm comes down to rest on the
+// floor (the stop), then the weight is pressed straight up over the chest. No bench.
+const FLOOR_PRESS: Def = (kit) => {
+  const sh: Pt = [24, 87.5];
+  const frames = ([[-80, -88], [6, -96]] as [number, number][]).map((angles, i) => {
+    const out: Shape[] = [];
+    const b = body({ hip: at(sh, B.torso, 0), torso: 180, head: 196, legs: [{ ankle: [76, G - 2.5], bend: -1 }], arms: [{ angles }] }, out, `floor press ${i}`);
+    load(kit, b.hands[0], out, { tilt: 90 });
+    return out;
+  }) as [Shape[], Shape[]];
+  return { view: [0, 0, 100], kit: floor(4, 94), frames, arrow: arrow([10, 82], [10, 56], -4) };
 };
 
 // Front-on: the bar starts at the collarbones under the chin and finishes locked out overhead.
@@ -646,7 +660,7 @@ export function sketchSvg(sketch: string | null | undefined, kit: Kit, mode: "an
 export function sketchProblems(): string[] {
   strained.length = 0;
   const problems: string[] = [];
-  const variants = ["", "front", "goblet", "seated", "pulldown", "curl", "hanging", "crunch", "hammer", "overhead", "dip", "lying", "kickback", "upright", "incline", "extension"];
+  const variants = ["", "front", "goblet", "seated", "pulldown", "curl", "hanging", "crunch", "hammer", "overhead", "dip", "lying", "kickback", "upright", "incline", "extension", "floor"];
   for (const p of PATTERNS)
     for (const kit of ["bar", "db", "cable", "none"] as Kit[])
       for (const v of variants) {
