@@ -11,7 +11,8 @@ import { library } from "@/lib/library";
 import { toolProvider } from "@/lib/tools";
 import { ArrowUpIcon, CloseIcon } from "./icons";
 
-const IDEAS = ["My knee hurts", "I only have 20 minutes left", "The bench is taken"];
+// Said the way people say it between sets (the eval prompts live in docs/, not here).
+const IDEAS = ["Running late, need to leave soon", "Someone's on the rack I need", "Left shoulder feels off today"];
 
 export function WorkoutAsk({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState("");
@@ -81,7 +82,7 @@ export function WorkoutAsk({ onClose }: { onClose: () => void }) {
               ask(text);
             }}
           >
-            <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="What changed? “my knee hurts”, “10 minutes left”…" aria-label="What changed" maxLength={300} />
+            <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="What changed? “shoulder feels off”, “have to leave in 15”…" aria-label="What changed" maxLength={300} />
             <button type="submit" className="btn btn--primary" disabled={!text.trim() || busy} aria-label="Ask">
               <ArrowUpIcon size={18} />
             </button>
