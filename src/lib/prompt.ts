@@ -39,7 +39,7 @@ function rules(todayLabel: string, program: string, programMode: boolean) {
     "Keep screens scannable: 3-6 blocks, Text at most one short sentence, titles 2-4 words. Do not explain what the screen shows.",
     "End every screen with FollowUps of 2-3 short questions the lifter would tap next.",
     "If the request is not about training, return a Screen with a Note saying Spotter only knows the lifter's training log, plus FollowUps.",
-    `Today is ${todayLabel}. ${program} Units are kg.`,
+    `Today is ${todayLabel}. ${program} Weights in tool results are already in the lifter’s unit (kg or lb): bind their labels and numbers, never convert or type a unit.`,
     ...(programMode ? [`Exercise catalog names by equipment (use these exact names in program_draft):\n${CATALOG_NAMES}`] : []),
   ];
 }

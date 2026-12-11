@@ -1,3 +1,5 @@
+import type { CatalogExercise } from "./catalog";
+
 export interface LoggedSet {
   kg: number;
   reps: number;
@@ -78,6 +80,8 @@ export interface DB {
   targets?: Record<string, { kg: number; action: "add" | "repeat" | "deload"; date: string }>;
   /** the last mid-workout change that was applied today, with what it replaced (for Undo) */
   adjust?: { sig: string; date: string; before: SessionExercise[]; doneAtApply: number; changes: AdjustChange[] };
+  /** lifts imported from another app that the catalog doesn't have (import/apply.ts) */
+  custom?: CatalogExercise[];
 }
 
 /** One line of a mid-workout change, as shown on the AdjustCard. */

@@ -11,6 +11,10 @@ import { adoptSampleProgram, homeSummary, toolProvider } from "@/lib/tools";
 import { ArrowUpIcon, BackIcon, CloseIcon, DumbbellIcon, PencilIcon, PinIcon, PlusIcon, RefreshIcon } from "./icons";
 import { WorkoutAsk } from "./WorkoutAsk";
 import { enterWorkoutMode, useWorkoutMode, WorkoutModeHost } from "./WorkoutMode";
+// Import / units / offline (feat/import): sheets, the kg-lb setting, and the offline note.
+import { subscribeSettings, useSettings } from "@/lib/units";
+import { openSheet, SheetsHost } from "./Sheets";
+import { OFFLINE_NOTE, OfflineBadge } from "./Pwa";
 
 interface Pin {
   id: string;
@@ -72,11 +76,18 @@ const SUMMARY_REQUIRED = { test: /\bWorkoutSummary\(/, why: "a finish screen nee
 const useDbVersion = () => {
   const ver = useRef(0);
   return useSyncExternalStore(
-    (cb) =>
-      subscribe(() => {
+    (cb) => {
+      const bump = () => {
         ver.current++;
         cb();
-      }),
+      };
+      const offDb = subscribe(bump);
+      const offUnits = subscribeSettings(bump);
+      return () => {
+        offDb();
+        offUnits();
+      };
+    },
     () => ver.current,
     () => 0,
   );
@@ -103,6 +114,7 @@ export default function SpotterApp() {
   };
   const mainRef = useRef<HTMLDivElement>(null);
   const dbVersion = useDbVersion();
+  const { unit } = useSettings();
   // Sets logged in workout mode: re-run the screen's queries when the mode closes or minimises.
   const mode = useWorkoutMode();
   const modeOpen = !!mode && !mode.minimized;
@@ -147,6 +159,7 @@ export default function SpotterApp() {
       setView({ kind: "screen", question: q, program: base ?? "", streamText: "", base, streaming: true, pinId: null, error: null });
       if (!base) mainRef.current?.scrollTo({ top: 0 });
       try {
+        if (navigator.onLine === false) throw new TypeError("offline");
         const program = await generate({
           question: q,
           kind,
@@ -181,7 +194,7 @@ export default function SpotterApp() {
           setView((v) => (v.kind === "screen" ? { ...v, program: opts.fallback!, streamText: "", base: null, streaming: false, retrying: false } : v));
           return;
         }
-        const msg = errorMessage(err);
+        const msg = navigator.onLine === false ? OFFLINE_NOTE : errorMessage(err);
         setView((v) =>
           v.kind === "screen"
             ? { ...v, streaming: false, retrying: false, program: base ?? "", base: null, streamText: "", error: msg }
@@ -287,6 +300,7 @@ export default function SpotterApp() {
         <div className="rail__label">Pinned screens</div>
         <PinList pins={pins} activeId={view.kind === "screen" ? view.pinId : null} onOpen={openPin} onRemove={(id) => savePins(pins.filter((p) => p.id !== id))} />
         <div className="rail__spacer" />
+        {mounted ? <OfflineBadge /> : null}
         {mounted ? <DataControl key={dbVersion} onData={onData} /> : null}
         <Attribution />
       </aside>
@@ -299,7 +313,10 @@ export default function SpotterApp() {
             </span>
             <span className="brand__name">Spotter</span>
           </button>
-          <div className="topbar__right">{mounted ? <DataControl key={dbVersion} onData={onData} compact /> : null}</div>
+          <div className="topbar__right">
+            {mounted ? <OfflineBadge /> : null}
+            {mounted ? <DataControl key={dbVersion} onData={onData} compact /> : null}
+          </div>
         </header>
         {mounted && storageProblem() ? (
           <div className="storage-warn" role="alert">
@@ -307,6 +324,15 @@ export default function SpotterApp() {
           </div>
         ) : null}
         {mounted ? <WorkoutModeHost onFinish={openSummary} askPanel={(close) => <WorkoutAsk onClose={close} />} /> : null}
+        {mounted ? (
+          <SheetsHost
+            onImported={() => {
+              localStorage.setItem(WELCOME_KEY, "1");
+              setView({ kind: "home" });
+              setRenderKey((k) => k + 1);
+            }}
+          />
+        ) : null}
         {pins.length ? (
           <div className="pinrow">
             <PinList pins={pins} activeId={view.kind === "screen" ? view.pinId : null} onOpen={openPin} horizontal />
@@ -317,7 +343,7 @@ export default function SpotterApp() {
           {view.kind === "home" ? (
             mounted ? (
               <Home
-                key={dbVersion}
+                key={`${dbVersion}-${renderKey}`}
                 onAsk={(q) => ask(q)}
                 onData={onData}
                 widgets={widgets}
@@ -413,7 +439,7 @@ export default function SpotterApp() {
               {shown ? (
                 <div className={`screen-host ${isEditing ? "is-editing" : ""}`}>
                   <Renderer
-                    key={`${renderKey}`}
+                    key={`${renderKey}-${unit}`}
                     library={library}
                     response={shown}
                     isStreaming={false}
@@ -509,6 +535,12 @@ function DataControl({ onData, compact }: { onData: (a: "demo" | "fresh") => voi
             ? "8 weeks of generated history for a sample lifter, stored only in this browser. Sets you log are saved here too."
             : "Your sets are stored only in this browser."}
         </p>
+        <button className="btn btn--secondary btn--sm" onClick={() => openSheet("import")}>
+          Import from Strong or Hevy
+        </button>
+        <button className="btn btn--ghost btn--sm" onClick={() => openSheet("settings")}>
+          Units, plates &amp; export
+        </button>
         <button className="btn btn--ghost btn--sm" onClick={() => onData("fresh")}>
           Start fresh (empty log)
         </button>
@@ -588,12 +620,15 @@ function Home({
               <div className="welcome__title">{db.demo ? "You’re looking at demo data" : "Your log is empty"}</div>
               <p>
                 {db.demo
-                  ? "Spotter comes with 8 weeks of generated history for a sample lifter so every screen has something to show. It lives only in this browser. Ask Spotter anything, or start with an empty log."
-                  : "Start with your program: describe how you train and Spotter writes it as a screen you can edit. Your sets stay in this browser."}
+                  ? "Spotter comes with 8 weeks of generated history for a sample lifter so every screen has something to show. It lives only in this browser. Ask Spotter anything, bring your own history from Strong or Hevy, or start with an empty log."
+                  : "Start with your program: describe how you train and Spotter writes it as a screen you can edit. Or bring your history from Strong or Hevy. Your sets stay in this browser."}
               </p>
               <div className="welcome__btns">
                 <button className="btn btn--primary btn--sm" onClick={dismiss}>
                   {db.demo ? "Explore the demo" : "Got it"}
+                </button>
+                <button className="btn btn--ghost btn--sm" onClick={() => openSheet("import")}>
+                  Import from Strong or Hevy
                 </button>
                 {db.demo ? (
                   <button className="btn btn--ghost btn--sm" onClick={() => onData("fresh")}>

@@ -6,6 +6,9 @@ import { PROGRAM, PROGRAM_NAME, activeProgram, programExerciseIds, spreadWeekday
 import { emitSetLogged, loadDB, updateDB } from "./store";
 import type { AdjustChange, DB, LoggedSet, Program, ProgramEdit, Session, SessionExercise } from "./types";
 import { FORM_GUIDES, FORM_SOURCE } from "./form-guides";
+// Import, units: imported sessions name their own day; weights leave the tools in the lifter's unit.
+import { loggedDay } from "./import/apply";
+import { currentUnit, localizeResult, snapKg, stepInUnit, stepKgForUnit, withUnits } from "./units";
 
 type Args = Record<string, unknown>;
 
@@ -36,7 +39,8 @@ const progIds = () => programExerciseIds(loadDB());
 function dayByKey(key: string, name?: string): ProgramDay {
   return (
     programDays().find((d) => d.key === key) ??
-    PROGRAM.find((d) => d.key === key) ?? { key, name: name || "Workout", focus: "", weekday: 0, exercises: [] }
+    PROGRAM.find((d) => d.key === key) ??
+    loggedDay(key) ?? { key, name: name || "Workout", focus: "", weekday: 0, exercises: [] }
   );
 }
 const sessionDay = (s: Session) => dayByKey(s.dayKey, s.dayName);
@@ -57,8 +61,14 @@ function lastPerformance(db: DB, exerciseId: string, beforeIso: string, dayKey?:
   return null;
 }
 
+/** The overload suggestion, on the lifter's plate grid (whole 5 lb in lb). */
+function suggestLoad(...args: Parameters<typeof suggestLoadKg>) {
+  const s = suggestLoadKg(...args);
+  return { ...s, kg: snapKg(s.kg) };
+}
+
 /** Progressive overload: add the step if every set hit the target last time (ignoring deloads). */
-function suggestLoad(db: DB, exerciseId: string, dayKey: string, reps: number, step: number, beforeIso: string) {
+function suggestLoadKg(db: DB, exerciseId: string, dayKey: string, reps: number, step: number, beforeIso: string) {
   // A weight the lifter accepted on the "Next time" screen wins until the lift is done again.
   const target = db.targets?.[exerciseId];
   if (target && target.date < beforeIso) {
@@ -77,7 +87,7 @@ function suggestLoad(db: DB, exerciseId: string, dayKey: string, reps: number, s
     const hitAll = sets.every((x) => x.reps >= reps);
     if (step === 0) return { kg, note: hitAll ? "Same as last time, try one more rep" : "Match last time" };
     return hitAll
-      ? { kg: kg + step, note: `+${fmtKg(step)} kg: you hit every rep last time` }
+      ? { kg: kg + stepKgForUnit(step), note: `+${fmtKg(stepInUnit(step))} ${currentUnit()}: you hit every rep last time` }
       : { kg, note: "Same weight: finish all reps first" };
   }
   const any = lastPerformance(db, exerciseId, beforeIso);
@@ -1353,12 +1363,13 @@ function nextSessionAdvice() {
       let reason: string;
       if (!short && allSets) {
         action = "add";
-        kg = top + step;
+        // The step lands on a round number in the lifter's unit (5 lb, not 5.5 lb).
+        kg = snapKg(top + stepKgForUnit(step));
         reason = `All ${sets.length} sets hit ${reps} reps`;
       } else if (top > 0 && short && prevTop === top && prevShort && !prev?.session.deload) {
         action = "deload";
-        const unit = step || 2.5;
-        kg = Math.round((top * 0.9) / unit) * unit;
+        const grid = step || 2.5;
+        kg = currentUnit() === "kg" ? Math.round((top * 0.9) / grid) * grid : snapKg(top * 0.9);
         reason = `Reps missed at ${fmtKg(top)} kg two sessions running`;
       } else {
         action = "repeat";
@@ -1369,7 +1380,7 @@ function nextSessionAdvice() {
         id: e.exerciseId,
         name: getExercise(e.exerciseId).name,
         action,
-        actionLabel: action === "add" ? (step > 0 ? `+${fmtKg(step)} kg` : "+1 rep") : action === "deload" ? "Deload" : "Repeat",
+        actionLabel: action === "add" ? (step > 0 ? `+${fmtKg(stepInUnit(step))} ${currentUnit()}` : "+1 rep") : action === "deload" ? "Deload" : "Repeat",
         today: sets.map(fmtSet).join(", "),
         target: `${planned?.sets ?? sets.length} × ${reps}`,
         nextKg: kg,
@@ -1411,7 +1422,7 @@ const wrap =
   async (args: Record<string, unknown>) =>
     fn(args ?? {});
 
-export const toolProvider = {
+export const toolProvider = withUnits({
   get_today_plan: wrap(getTodayPlan),
   list_recent_sessions: wrap(listRecentSessions),
   exercise_history: wrap(exerciseHistory),
@@ -1434,14 +1445,9 @@ export const toolProvider = {
   undo_adjustment: wrap(undoAdjustment),
   next_session_advice: wrap(nextSessionAdvice),
   apply_advice: wrap(applyAdvice),
-};
+});
 
-/** Small summary for the home screen (no model involved). */
+/** Today's plan for the home card (no model involved), in the lifter's unit. */
 export function homeSummary() {
-  const plan = getTodayPlan();
-  const week = weeklyVolume({});
-  const recs = personalRecords({ limit: 30 });
-  const records = recs.records.filter((r) => r.recent).slice(0, 3);
-  const last = sessionDetail({ ago: 0 });
-  return { plan, week, records, recentCount: recs.recentCount, last };
+  return localizeResult({ plan: getTodayPlan() });
 }

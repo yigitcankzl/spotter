@@ -7,8 +7,11 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { reportStorageError, storageProblem, subscribe } from "@/lib/store";
+import { isBarbell } from "@/lib/plates";
+import { subscribeSettings, useSettings } from "@/lib/units";
 import { toolProvider } from "@/lib/tools";
 import { MovementSketchView } from "./MovementSketch";
+import { PlateMathView } from "./PlateMath";
 import { BackIcon, ChevronIcon, CloseIcon, PencilIcon, PenTick, SwapIcon } from "./icons";
 
 // ── Mode state ──
@@ -26,6 +29,8 @@ export interface ModeState {
   rest: Rest | null;
   /** what the lifter dialled in for sets not done yet, per lift id; kept so a reload does not lose it */
   drafts?: Record<string, { kg: number; reps: number }[]>;
+  /** the unit the drafts were dialled in (kg when missing) */
+  draftsUnit?: "kg" | "lb";
 }
 
 const KEY = "spotter.mode.v1";
@@ -88,6 +93,7 @@ interface PlanExercise {
   id: string;
   name: string;
   muscles?: string;
+  equipment?: string;
   target?: string;
   note?: string;
   restSec?: number;
@@ -122,7 +128,12 @@ function usePlan() {
   const load = useCallback(async () => setPlan((await toolProvider.get_today_plan({})) as Plan), []);
   useEffect(() => {
     load();
-    return subscribe(() => void load());
+    const offDb = subscribe(() => void load());
+    const offUnits = subscribeSettings(() => void load());
+    return () => {
+      offDb();
+      offUnits();
+    };
   }, [load]);
   return plan;
 }
@@ -204,12 +215,18 @@ function Mode({ mode, plan, now, elapsed, onFinish, askPanel }: { mode: ModeStat
   const [swapOpen, setSwapOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState(false);
-  const drafts = mode.drafts ?? {};
+  const [platesOpen, setPlatesOpen] = useState(false);
+  const { unit } = useSettings();
+  // Dialled-in weights from before a kg/lb switch are in the other unit: start from the plan again.
+  const drafts = (mode.draftsUnit ?? "kg") === unit ? (mode.drafts ?? {}) : {};
 
   useEffect(() => {
     if (mode.index !== index) patch({ index });
   }, [mode.index, index]);
-  useEffect(() => setSwapOpen(false), [index]);
+  useEffect(() => {
+    setSwapOpen(false);
+    setPlatesOpen(false);
+  }, [index]);
 
   const restLeft = mode.rest ? Math.ceil((mode.rest.endsAt - now) / 1000) : 0;
   const resting = !!mode.rest && restLeft > 0;
@@ -259,7 +276,7 @@ function Mode({ mode, plan, now, elapsed, onFinish, askPanel }: { mode: ModeStat
       if (j === i) cur[j] = { ...row, ...p };
       else if (j > i && p.kg !== undefined && !ex.sets[j].done) cur[j] = { ...row, kg: p.kg };
     });
-    patch({ drafts: { ...drafts, [ex.id]: cur } });
+    patch({ drafts: { ...drafts, [ex.id]: cur }, draftsUnit: unit });
   };
 
   async function tick(i: number) {
@@ -288,7 +305,7 @@ function Mode({ mode, plan, now, elapsed, onFinish, askPanel }: { mode: ModeStat
     setBusy(true);
     try {
       await toolProvider.swap_exercise({ swap: { from: ex.name, to: name } });
-      patch({ drafts: { ...drafts, [ex.id]: [] } });
+      patch({ drafts: { ...drafts, [ex.id]: [] }, draftsUnit: unit });
       setSwapOpen(false);
     } finally {
       setBusy(false);
@@ -306,6 +323,10 @@ function Mode({ mode, plan, now, elapsed, onFinish, askPanel }: { mode: ModeStat
   useEffect(() => {
     if (!resting && nextSet > 0) document.querySelector(".wm__set.is-next")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [resting, nextSet, index]);
+  // Plate math follows the set that is up next (or the first set once all are done).
+  const barbell = isBarbell(ex.equipment);
+  const plateSet = nextSet >= 0 ? nextSet : 0;
+  const plateWeight = rows[plateSet]?.kg ?? 0;
   const restNext =
     mode.rest?.advanceTo != null ? list[mode.rest.advanceTo] : nextSet >= 0 ? null : list.find((e, j) => j > index && e.doneSets < e.totalSets);
 
@@ -409,7 +430,7 @@ function Mode({ mode, plan, now, elapsed, onFinish, askPanel }: { mode: ModeStat
                     <div>
                       <b>{restNext.name}</b>
                       <span>
-                        {restNext.target} · {fmtKg(restNext.sets.find((s) => !s.done)?.kg ?? 0)} kg
+                        {restNext.target} · {fmtKg(restNext.sets.find((s) => !s.done)?.kg ?? 0)} {unit}
                       </span>
                     </div>
                   </div>
@@ -431,13 +452,29 @@ function Mode({ mode, plan, now, elapsed, onFinish, askPanel }: { mode: ModeStat
                 <h2>{ex.name}</h2>
                 <div className="wm__target">
                   <b>{ex.target}</b>
-                  {ex.suggestedKg ? <span>{fmtKg(ex.suggestedKg)} kg suggested</span> : null}
+                  {barbell && plateWeight > 0 ? (
+                    // Tap the weight on a barbell lift: the plates for the next set take the sketch's place.
+                    <button type="button" className={`wm__plates-btn ${platesOpen ? "is-open" : ""}`} onClick={() => setPlatesOpen((o) => !o)} aria-expanded={platesOpen}>
+                      <PlateIcon />
+                      {fmtKg(plateWeight)} {unit} {platesOpen ? "· hide plates" : "· plates"}
+                    </button>
+                  ) : ex.suggestedKg ? (
+                    <span>
+                      {fmtKg(ex.suggestedKg)} {unit} suggested
+                    </span>
+                  ) : null}
                 </div>
                 {ex.note ? <p className="wm__note">{ex.note}</p> : null}
               </div>
-              <div className="wm__sketch">
-                <MovementSketchView exercise={ex.id} size="lg" />
-              </div>
+              {platesOpen && barbell ? (
+                <div className="wm__plates">
+                  <PlateMathView weight={plateWeight} title={`Set ${plateSet + 1}`} />
+                </div>
+              ) : (
+                <div className="wm__sketch">
+                  <MovementSketchView exercise={ex.id} size="lg" />
+                </div>
+              )}
               {ex.canSwap !== false && ex.doneSets === 0 && ex.alternatives?.length ? (
                 <div className="wm__swap">
                   <button type="button" className={`sl__swap ${swapOpen ? "is-open" : ""}`} onClick={() => setSwapOpen((o) => !o)} aria-expanded={swapOpen}>
@@ -467,7 +504,7 @@ function Mode({ mode, plan, now, elapsed, onFinish, askPanel }: { mode: ModeStat
                       {s.prev}
                     </span>
                     <span className="wm__set-steps">
-                      <Stepper label={`Set ${i + 1} kg`} unit="kg" value={rows[i].kg} step={ex.step ?? 2.5} disabled={s.done} onChange={(v) => setDraft(i, { kg: v })} />
+                      <Stepper label={`Set ${i + 1} ${unit}`} unit={unit} value={rows[i].kg} step={ex.step ?? 2.5} disabled={s.done} onChange={(v) => setDraft(i, { kg: v })} />
                       <Stepper label={`Set ${i + 1} reps`} unit="reps" value={rows[i].reps} step={1} disabled={s.done} onChange={(v) => setDraft(i, { reps: v })} />
                     </span>
                     <button type="button" className="wm__tick" aria-pressed={s.done} aria-label={s.done ? `Undo set ${i + 1}` : `Done set ${i + 1}`} disabled={busy} onClick={() => tick(i)}>
@@ -520,5 +557,17 @@ function Stepper({ label, unit, value, step, disabled, onChange }: { label: stri
         +
       </button>
     </div>
+  );
+}
+
+/** A plate seen edge-on beside a bar: the button mark for the plate calculator. */
+function PlateIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+      <path d="M2 12h3M19 12h3" />
+      <rect x="6" y="4" width="4" height="16" rx="1.5" />
+      <rect x="11" y="6.5" width="3" height="11" rx="1.2" />
+      <path d="M15 10v4h3v-4z" />
+    </svg>
   );
 }

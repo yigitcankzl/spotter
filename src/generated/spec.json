@@ -2,15 +2,15 @@
   "root": "Screen",
   "components": {
     "Screen": {
-      "signature": "Screen(title: any, subtitle?: any, children: (Columns | Section | StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | ProgramEditor | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide | MovementSketch | AdjustCard | AdviceList)[])",
+      "signature": "Screen(title: any, subtitle?: any, children: (Columns | Section | StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | ProgramEditor | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide | MovementSketch | AdjustCard | AdviceList | PlateMath)[])",
       "description": "The whole app screen. title is short (2-4 words), subtitle is one short line."
     },
     "Columns": {
-      "signature": "Columns(main: (Section | StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | ProgramEditor | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide | MovementSketch | AdjustCard | AdviceList)[], side: (Section | StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | ProgramEditor | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide | MovementSketch | AdjustCard | AdviceList)[])",
+      "signature": "Columns(main: (Section | StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | ProgramEditor | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide | MovementSketch | AdjustCard | AdviceList | PlateMath)[], side: (Section | StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | ProgramEditor | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide | MovementSketch | AdjustCard | AdviceList | PlateMath)[])",
       "description": "Two columns on a wide screen (main ~2/3, side ~1/3), stacked on a phone. Use it when a screen has one big block (chart, exercise list, table) plus stats or controls that belong beside it."
     },
     "Section": {
-      "signature": "Section(title?: string, children: (StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | ProgramEditor | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide | MovementSketch | AdjustCard | AdviceList)[])",
+      "signature": "Section(title?: string, children: (StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | ProgramEditor | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide | MovementSketch | AdjustCard | AdviceList | PlateMath)[])",
       "description": "A titled group on the screen."
     },
     "StatRow": {
@@ -110,12 +110,16 @@
       "description": "Next workout, lift by lift: add weight, repeat or deload, the next weight and why, plus its own 'Apply to my program' button. advice = the whole next_session_advice result. onApply = the action that runs apply_advice and refreshes the advice."
     },
     "Widget": {
-      "signature": "Widget(title: any, subtitle?: any, children: (Columns | Section | StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | ProgramEditor | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide | MovementSketch | AdjustCard | AdviceList)[])",
+      "signature": "Widget(title: any, subtitle?: any, children: (Columns | Section | StatRow | Stat | Text | Note | HealthNote | FollowUps | Button | WorkoutProgress | SetLogger | ProgramEditor | RestTimer | ProgressChart | MuscleVolume | WeekStrip | SessionList | RecordList | ExerciseCard | SwapList | WorkoutSummary | SessionDetail | FormGuide | MovementSketch | AdjustCard | AdviceList | PlateMath)[])",
       "description": "A home-page widget: a small card with a title, a one-line subtitle and 1-2 compact blocks (a Stat or StatRow, ProgressChart, WeekStrip, MuscleVolume, RecordList, SessionList or SessionDetail). It re-runs its Queries every time home opens. No FollowUps, buttons, SetLogger or HealthNote in a widget."
     },
     "Widgets": {
       "signature": "Widgets(widgets: Widget[])",
       "description": "Root for a 'put X on my home page' reply: one Widget per thing asked for. The app adds each to the home page."
+    },
+    "PlateMath": {
+      "signature": "PlateMath(weight: any, title?: string)",
+      "description": "Drawn plate calculator for a barbell: the plates to load on each side for a weight, with the lifter's own bar and plates, e.g. \"20 kg bar + 20 + 10 + 2.5 each side\". weight = a weight number from a tool (already in the lifter's unit), e.g. ex.suggestedKg or ex.sets[0].kg from get_today_plan; never typed by you. title: optional short label (\"Set 1\")."
     }
   },
   "componentGroups": [
@@ -143,7 +147,8 @@
         "WorkoutSummary",
         "ProgramEditor",
         "AdjustCard",
-        "AdviceList"
+        "AdviceList",
+        "PlateMath"
       ],
       "notes": [
         "- SetLogger, SwapList and ProgramEditor write to a $binding and then run an action; see the patterns below for the exact wiring.",
@@ -276,6 +281,9 @@
       },
       "Widgets": {
         "$ref": "#/$defs/Widgets"
+      },
+      "PlateMath": {
+        "$ref": "#/$defs/PlateMath"
       }
     },
     "required": [
@@ -307,7 +315,8 @@
       "AdjustCard",
       "AdviceList",
       "Widget",
-      "Widgets"
+      "Widgets",
+      "PlateMath"
     ],
     "additionalProperties": false,
     "$defs": {
@@ -397,6 +406,9 @@
                 },
                 {
                   "$ref": "#/$defs/AdviceList"
+                },
+                {
+                  "$ref": "#/$defs/PlateMath"
                 }
               ]
             }
@@ -490,6 +502,9 @@
                 },
                 {
                   "$ref": "#/$defs/AdviceList"
+                },
+                {
+                  "$ref": "#/$defs/PlateMath"
                 }
               ]
             }
@@ -572,6 +587,9 @@
                 },
                 {
                   "$ref": "#/$defs/AdviceList"
+                },
+                {
+                  "$ref": "#/$defs/PlateMath"
                 }
               ]
             }
@@ -665,6 +683,9 @@
                 },
                 {
                   "$ref": "#/$defs/AdviceList"
+                },
+                {
+                  "$ref": "#/$defs/PlateMath"
                 }
               ]
             }
@@ -1114,6 +1135,20 @@
         "additionalProperties": false,
         "description": "Next workout, lift by lift: add weight, repeat or deload, the next weight and why, plus its own 'Apply to my program' button. advice = the whole next_session_advice result. onApply = the action that runs apply_advice and refreshes the advice."
       },
+      "PlateMath": {
+        "type": "object",
+        "properties": {
+          "weight": {},
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "weight"
+        ],
+        "additionalProperties": false,
+        "description": "Drawn plate calculator for a barbell: the plates to load on each side for a weight, with the lifter's own bar and plates, e.g. \"20 kg bar + 20 + 10 + 2.5 each side\". weight = a weight number from a tool (already in the lifter's unit), e.g. ex.suggestedKg or ex.sets[0].kg from get_today_plan; never typed by you. title: optional short label (\"Set 1\")."
+      },
       "Widget": {
         "type": "object",
         "properties": {
@@ -1200,6 +1235,9 @@
                 },
                 {
                   "$ref": "#/$defs/AdviceList"
+                },
+                {
+                  "$ref": "#/$defs/PlateMath"
                 }
               ]
             }

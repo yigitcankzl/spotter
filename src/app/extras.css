@@ -1,0 +1,567 @@
+/*
+  Import, settings, plate math and offline (feat/import).
+  Same notebook: paper and navy ink, Kalam for words, Atkinson for numbers, a red pen and a
+  highlighter for what needs a look. Kept apart from globals.css so the two merge cleanly.
+*/
+
+/* ── Sheets: a notebook page over the app ── */
+
+.sheet {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  width: 100%;
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  overflow: visible;
+}
+.sheet::backdrop {
+  background: rgba(34, 48, 90, 0.3);
+}
+.sheet__page {
+  position: relative;
+  isolation: isolate;
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 18px calc(20px + env(safe-area-inset-bottom));
+  background: radial-gradient(circle at 1px 1px, var(--dot) 1.1px, transparent 1.5px) 0 0 / 24px 24px, var(--paper);
+}
+@media (min-width: 700px) {
+  .sheet {
+    width: min(680px, 92vw);
+    height: auto;
+    max-height: 88dvh;
+    margin: auto;
+  }
+  .sheet__page {
+    max-height: 88dvh;
+    padding: 0 28px 24px;
+    border-radius: 16px;
+    box-shadow: 4px 6px 0 rgba(34, 48, 90, 0.16);
+  }
+  .sheet__page::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border: 2.25px solid var(--ink);
+    border-radius: inherit;
+    filter: url(#rough);
+    pointer-events: none;
+  }
+}
+.sheet__head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: calc(14px + env(safe-area-inset-top)) 0 8px;
+  background: linear-gradient(var(--paper) 78%, rgba(248, 249, 244, 0));
+}
+.sheet__head h2 {
+  margin: 0;
+  font-family: var(--hand);
+  font-weight: 700;
+  font-size: 30px;
+  line-height: 1.1;
+}
+.sheet__close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -8px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--ink);
+}
+.sheet__body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.sheet__lead {
+  margin: 0;
+  font-family: var(--hand);
+  font-size: 19px;
+  line-height: 1.4;
+}
+.sheet__sec {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1.5px solid var(--rule);
+}
+.sheet__sec h3 {
+  margin: 0;
+  font-family: var(--hand);
+  font-weight: 700;
+  font-size: 23px;
+  line-height: 1.15;
+}
+.sheet__hint {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.sheet__hint--sm {
+  font-size: 13.5px;
+  color: var(--ink-3);
+}
+.sheet__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.sheet__label {
+  min-width: 92px;
+  font-family: var(--hand);
+  font-weight: 700;
+  font-size: 18px;
+}
+.sheet__btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sheet__foot {
+  position: sticky;
+  bottom: calc(-20px - env(safe-area-inset-bottom));
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 4px -18px calc(-20px - env(safe-area-inset-bottom));
+  padding: 14px 18px calc(16px + env(safe-area-inset-bottom));
+  background: linear-gradient(rgba(248, 249, 244, 0), var(--paper) 22%);
+}
+@media (min-width: 700px) {
+  .sheet__foot {
+    bottom: -24px;
+    margin: 4px -28px -24px;
+    padding: 16px 28px 20px;
+  }
+}
+
+/* kg | lb: two cells of a ruled box, the chosen one inked in */
+.seg {
+  display: inline-flex;
+  align-self: flex-start;
+  border: 2.25px solid var(--ink);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--sheet);
+}
+.seg__opt {
+  min-width: 72px;
+  min-height: 46px;
+  padding: 0 18px;
+  border: 0;
+  background: none;
+  font-weight: 800;
+  font-size: 19px;
+  color: var(--ink-2);
+}
+.seg__opt + .seg__opt {
+  border-left: 2px solid var(--ink);
+}
+.seg__opt.is-on {
+  background: var(--ink);
+  color: var(--paper);
+}
+.seg--sm .seg__opt {
+  min-width: 58px;
+  min-height: 40px;
+  font-size: 17px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pchip {
+  min-width: 48px;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 2px dashed var(--rule);
+  border-radius: 10px;
+  background: transparent;
+  font-weight: 800;
+  font-size: 16px;
+  color: var(--ink-3);
+}
+.pchip.is-on {
+  border: 2px solid var(--ink);
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: 0 2px 0 rgba(34, 48, 90, 0.12);
+}
+
+.linkish {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: underline 2px var(--hi);
+  text-underline-offset: 2px;
+}
+
+/* ── Import ── */
+
+.drop {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 26px 16px 20px;
+  border: 2.5px dashed var(--ink-3);
+  border-radius: 18px;
+  background: rgba(253, 253, 249, 0.7);
+  text-align: center;
+  cursor: pointer;
+}
+.drop.is-over {
+  border-color: var(--ink);
+  background: var(--note);
+}
+.drop:focus-within {
+  outline: 2.5px dashed var(--red-stroke);
+  outline-offset: 3px;
+}
+.drop__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.drop__title {
+  font-family: var(--hand);
+  font-weight: 700;
+  font-size: 25px;
+}
+.drop__or {
+  font-family: var(--hand);
+  color: var(--ink-3);
+}
+.drop__btn {
+  pointer-events: none;
+}
+.drop__note {
+  margin-top: 4px;
+  font-size: 13.5px;
+  color: var(--ink-3);
+}
+.imp-how {
+  display: grid;
+  gap: 10px;
+}
+.imp-how div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 12px;
+  border-left: 3px solid var(--rule);
+}
+.imp-how b {
+  font-family: var(--hand);
+  font-size: 18px;
+}
+.imp-how span {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+@media (min-width: 600px) {
+  .imp-how {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.imp-error {
+  margin: 0;
+  font-family: var(--hand);
+  font-size: 18px;
+  color: var(--red);
+}
+.imp-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  min-width: 0;
+  font-size: 13.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.imp-src {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 11px;
+  border: 2px solid var(--ink);
+  border-radius: 99px;
+  background: var(--sheet);
+  font-family: var(--hand);
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--ink);
+}
+.imp-stats {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  gap: 0;
+}
+.imp-stats div {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 16px 2px 0;
+}
+.imp-stats div + div {
+  padding-left: 16px;
+  border-left: 1.5px solid var(--rule);
+}
+.imp-stats b {
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+.imp-stats b.imp-range {
+  font-size: 20px;
+  line-height: 1.5;
+}
+.imp-stats span {
+  font-family: var(--hand);
+  font-size: 16px;
+  color: var(--ink-3);
+}
+.imp-look {
+  color: var(--red);
+}
+.imp-lifts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.imp-lift {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 8px 0;
+  border-bottom: 1.5px solid var(--rule-soft);
+}
+.imp-lift__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.imp-lift__from {
+  font-size: 13px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.imp-lift select {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 4px 0 0;
+  border: 0;
+  border-bottom: 1.75px dashed var(--ink-3);
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--hand);
+  font-weight: 700;
+  font-size: 18px;
+  color: var(--ink);
+  text-overflow: ellipsis;
+}
+.imp-lift--none select {
+  color: var(--ink-2);
+}
+.imp-lift__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  text-align: right;
+}
+.imp-lift__side small {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.imp-badge {
+  font-family: var(--hand);
+  font-size: 15px;
+  line-height: 1.2;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.imp-badge--fuzzy {
+  color: var(--ink);
+  background: linear-gradient(transparent 45%, var(--hi) 45%, var(--hi) 92%, transparent 92%);
+}
+.imp-badge--none {
+  color: var(--red);
+}
+@media (max-width: 420px) {
+  .imp-lift {
+    grid-template-columns: 36px minmax(0, 1fr);
+  }
+  .imp-lift__side {
+    grid-column: 2;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+}
+.imp-done {
+  align-items: center;
+  padding: 20px 0 10px;
+  text-align: center;
+}
+.imp-done svg {
+  color: var(--ink);
+}
+.imp-done h3 {
+  margin: 0;
+  font-family: var(--hand);
+  font-size: 30px;
+}
+
+/* ── Plate math: the bar's sleeve, drawn ── */
+
+.plates {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+.plates__title {
+  align-self: flex-start;
+  font-family: var(--hand);
+  font-size: 17px;
+  color: var(--ink-3);
+}
+.plates svg {
+  display: block;
+  height: auto;
+  overflow: visible;
+}
+.plates__num {
+  font-family: var(--font-num);
+  font-weight: 800;
+  font-size: 14px;
+  fill: var(--ink);
+}
+.plates__num--muted {
+  font-family: var(--hand);
+  font-weight: 400;
+  fill: var(--ink-3);
+}
+.plates figcaption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+}
+.plates__total {
+  font-weight: 800;
+  font-size: 30px;
+  line-height: 1.1;
+}
+.plates__total small {
+  font-family: var(--hand);
+  font-weight: 400;
+  font-size: 18px;
+  color: var(--ink-3);
+}
+.plates__say {
+  font-family: var(--hand);
+  font-weight: 700;
+  font-size: 19px;
+  line-height: 1.35;
+  text-decoration: underline 4px var(--hi);
+  text-underline-offset: -1px;
+  text-decoration-skip-ink: none;
+}
+.plates__short {
+  font-family: var(--hand);
+  font-size: 16px;
+  color: var(--red);
+}
+.plates--compact .plates__total {
+  font-size: 22px;
+}
+.plates--compact svg {
+  max-width: 300px !important;
+}
+
+/* In workout mode: tap the weight, the plates take the sketch's place. */
+.wm__plates-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 12px 0 9px;
+  border: 1.75px solid var(--ink);
+  border-radius: 10px;
+  background: var(--sheet);
+  font-family: var(--hand);
+  font-weight: 700;
+  font-size: 18px;
+  color: var(--ink);
+}
+.wm__plates-btn.is-open {
+  background: var(--note);
+  border-color: var(--note-deep);
+}
+.wm__plates {
+  display: grid;
+  place-items: center;
+  min-height: min(210px, 52vw);
+  margin: 8px 0 12px;
+}
+.wm__plates .plates svg {
+  max-width: 380px !important;
+}
+
+/* ── Offline note ── */
+
+.offline-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 12px;
+  border: 2px dashed var(--ink-3);
+  border-radius: 99px;
+  background: var(--sheet);
+  font-family: var(--hand);
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--ink-2);
+}
+.rail .offline-pill {
+  align-self: flex-start;
+  margin: 0 2px 8px;
+}
