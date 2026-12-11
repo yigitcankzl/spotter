@@ -1,8 +1,16 @@
 // Self-check for the program-text helpers: `node scripts/check-text.ts`
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { PATTERNS, parseSketch, sketchProblems, sketchSvg } from "../src/lib/movements.ts";
-import { guardProgram, splitWidgets, toWidget, toScreen, dropRef, adoptOrphans, listSectionChild, refreshPlanAfterSwap, useToolTitle, changedStatements, fixPlanTitle, hoistQueries, splitStatements, completeStatements, statementNames } from "../src/lib/program-text.ts";
+import { register } from "node:module";
+
+// App modules import each other without extensions, as Next does.
+register("./node-hooks.mjs", import.meta.url);
+const { PATTERNS, parseSketch, sketchProblems, sketchSvg } = await import("../src/lib/movements.ts");
+const { painParts, bodyParts, hurts } = await import("../src/lib/pain.ts");
+const {
+  guardProgram, splitWidgets, toWidget, toScreen, dropRef, adoptOrphans, listSectionChild, refreshPlanAfterSwap, useToolTitle, changedStatements, fixPlanTitle, hoistQueries, splitStatements, completeStatements,
+  statementNames,
+} = await import("../src/lib/program-text.ts");
 
 
 const partial = 'root = Screen("A", [b, c])\nb = Query("x", {a: "1\\n2"}, {})\nc = Section("S", [\n  d,\n';
@@ -90,4 +98,20 @@ for (const e of catalog) {
 }
 assert.equal(parseSketch("nonsense").pattern, "generic");
 assert.deepEqual(sketchProblems(), []);
+// ── Pain is handled in code: body parts from the words, lifts ruled out by the map, the guard passes it on ──
+assert.deepEqual(painParts("My knee hurts, what can I do on leg day?"), ["knee"]);
+assert.deepEqual(painParts("How do I squat with my knees out?"), []);
+assert.deepEqual(bodyParts("knee"), ["knee"]);
+assert.deepEqual(painParts("lower back is sore and my shoulder aches"), ["shoulder", "lower back"]);
+const lift = (id: string) => catalog.find((e: { id: string }) => e.id === id);
+for (const id of ["sumo-deadlift", "back-squat", "leg-extension", "bulgarian-split-squat", "leg-press"]) assert.ok(hurts(lift(id), ["knee"]), id);
+for (const id of ["romanian-deadlift", "lying-leg-curl", "hip-thrust", "bench-press"]) assert.ok(!hurts(lift(id), ["knee"]), id);
+assert.ok(hurts(lift("overhead-press"), ["shoulder"]) && hurts(lift("deadlift"), ["lower back"]));
+{
+  const knee = guardProgram('root = Screen("A", [l])\nalts = Query("search_exercises", {muscle: "Quads"}, {results: []})\nl = SwapList(alts)', "my knee hurts, swap squats");
+  assert.match(knee.program, /Query\("search_exercises", \{pain: "knee", muscle: "Quads"\}/);
+  const plain = guardProgram('root = Screen("A", [l])\nalts = Query("search_exercises", {muscle: "Quads"}, {results: []})\nl = SwapList(alts)', "quad exercises");
+  assert.doesNotMatch(plain.program, /pain:/);
+}
+
 console.log("program-text and sketches: ok");

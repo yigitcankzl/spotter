@@ -6,6 +6,7 @@ import { PROGRAM, PROGRAM_NAME, activeProgram, programExerciseIds, spreadWeekday
 import { emitSetLogged, loadDB, updateDB } from "./store";
 import type { AdjustChange, DB, LoggedSet, Program, ProgramEdit, Session, SessionExercise } from "./types";
 import { FORM_GUIDES, FORM_SOURCE } from "./form-guides";
+import { bodyParts, hurts, painParts } from "./pain";
 // Import, units: imported sessions name their own day; weights leave the tools in the lifter's unit.
 import { loggedDay } from "./import/apply";
 import { currentUnit, localizeResult, snapKg, stepInUnit, stepKgForUnit, withUnits } from "./units";
@@ -715,11 +716,13 @@ function searchExercises(args: Args) {
     .map((x) => x.toLowerCase().trim())
     .filter(Boolean);
   const limit = Math.min(20, Math.max(1, num(args.limit, 6)));
+  const pain = bodyParts(str(args.pain));
   const words = q.split(/\s+/).filter(Boolean);
   const results = CATALOG.filter((e) => {
     if (muscle && ![...e.primary].some((m) => m.toLowerCase() === muscle || (muscle === "back" && (m === "Lats" || m === "Traps")))) return false;
     if (equipment && !e.equipment.some((x) => x.toLowerCase().includes(equipment))) return false;
     if (exclude.some((x) => (e.pattern ?? "").toLowerCase().includes(x))) return false;
+    if (hurts(e, pain)) return false;
     if (words.length) {
       const hay = `${e.name} ${e.primary.join(" ")} ${e.equipment.join(" ")} ${e.pattern ?? ""}`.toLowerCase();
       return words.every((w) => hay.includes(w.replace(/s$/, "")));
@@ -740,7 +743,9 @@ function searchExercises(args: Args) {
   const muscleName = MUSCLE_GROUPS.find((m) => m.toLowerCase() === muscle) ?? (muscle === "back" ? "Back" : "");
   const plural = (x: string) => (x.endsWith("s") ? x : `${x}s`);
   const without = exclude.map(plural);
-  const screenTitle = without.length
+  const screenTitle = pain.length
+    ? `${muscleName || "Lifts"} that spare your ${pain.join(" and ")}`
+    : without.length
     ? `${muscleName || "Lifts"} without ${without.length > 1 ? `${without.slice(0, -1).join(", ")} or ${without.at(-1)}` : without[0]}`
     : muscleName
       ? `${muscleName} exercises`
@@ -775,10 +780,11 @@ function exerciseInfo(args: Args) {
 // ── swap_options ──
 
 /** Catalog alternatives that train the same primary muscles, best matches first. */
-function alternativesFor(exerciseId: string, excludeIds: string[], limit: number) {
+function alternativesFor(exerciseId: string, excludeIds: string[], limit: number, pain: string[] = []) {
   const from = getExercise(exerciseId);
   const sameMuscles = (e: (typeof CATALOG)[number]) => e.primary.some((m) => from.primary.includes(m));
-  return CATALOG.filter((e) => e.id !== from.id && !excludeIds.includes(e.id) && sameMuscles(e))
+  // A sore body part rules lifts out here, in code (knee pain never offers a squat or a sumo deadlift).
+  return CATALOG.filter((e) => e.id !== from.id && !excludeIds.includes(e.id) && sameMuscles(e) && !hurts(e, pain))
     .map((e) => {
       const samePattern = !!from.pattern && e.pattern === from.pattern;
       const sameEquip = e.equipment.some((x) => from.equipment.includes(x));
@@ -800,7 +806,8 @@ function swapOptions(args: Args) {
   const from = resolveInPlan(str(args.exercise), ids);
   if (!from) return { found: false, from: { name: str(args.exercise) }, options: [], subtitle: "" };
   const inToday = plan.exercises.find((e) => e.exerciseId === from.id);
-  const options = alternativesFor(from.id, ids, Math.min(8, Math.max(2, num(args.limit, 5))));
+  const pain = bodyParts(str(args.pain));
+  const options = alternativesFor(from.id, ids, Math.min(8, Math.max(2, num(args.limit, 5))), pain);
   return {
     found: true,
     from: { name: from.name, muscles: from.primary.join(" · "), equipment: from.equipment.join(", ") },
@@ -808,7 +815,7 @@ function swapOptions(args: Args) {
     canSwap: !!inToday && !inToday.sets.some((s) => s.done),
     status: !inToday ? `${from.name} is not in today's workout` : inToday.sets.some((s) => s.done) ? `Sets of ${from.name} are already logged` : "",
     screenTitle: `Swap ${from.name}`,
-    subtitle: `Alternatives for ${from.name} · ${from.primary.join(" · ")}`,
+    subtitle: `Alternatives for ${from.name} · ${from.primary.join(" · ")}${pain.length ? ` · nothing that loads your ${pain.join(" or ")}` : ""}`,
     options,
   };
 }
@@ -1328,6 +1335,9 @@ function proposeChanges(db: DB, session: Session, args: Args) {
     changes.push({ kind: "swap", id: e.exerciseId, to: to.id, label: `${name(e.exerciseId)} → ${to.name}`, detail: why });
   };
 
+  // Pain: the tool decides which lifts load the sore part, from the body part or the lifter's own words.
+  const pain = [...new Set([...bodyParts(str(args.pain)), ...painParts(str(args.request))])];
+  const spares = pain.length ? `Spares your ${pain.join(" and ")}` : "";
   for (const d of list(args.drop)) {
     const e = find(d);
     if (e) drop(e, "Not started");
@@ -1338,6 +1348,14 @@ function proposeChanges(db: DB, session: Session, args: Args) {
     if (!e) continue;
     let to = o.to ? resolveExercise(str(o.to)) : null;
     if (o.to && !to) warnings.push(`${str(o.to)} isn't in the exercise catalog`);
+    if (to && hurts(to, pain)) {
+      warnings.push(`${to.name} also loads your ${pain.join(" and ")}, so the app picked another lift`);
+      to = null;
+      const alt = alternativesFor(e.exerciseId, taken(), 1, pain)[0];
+      if (alt) swap(e, alt, `${spares} · ${alt.equipment}`);
+      else drop(e, `Loads your ${pain.join(" and ")}, nothing similar spares it`);
+      continue;
+    }
     if (to && taken().includes(to.id)) {
       warnings.push(`${to.name} is already in today's workout`);
       to = null;
@@ -1347,7 +1365,7 @@ function proposeChanges(db: DB, session: Session, args: Args) {
       drop(e, "Not started");
       continue;
     }
-    const pick = to ?? alternativesFor(e.exerciseId, taken(), 1)[0] ?? null;
+    const pick = to ?? alternativesFor(e.exerciseId, taken(), 1, pain)[0] ?? null;
     swap(e, pick, pick ? `${getExercise(pick.id).primary.join(" · ")} · ${getExercise(pick.id).equipment.join(", ")}` : "");
   }
   for (const w of list(args.sets)) {
@@ -1355,11 +1373,21 @@ function proposeChanges(db: DB, session: Session, args: Args) {
     const e = find(o.exercise);
     if (e) setsChange(e, Math.round(num(o.sets, e.sets.length)), "Fewer sets");
   }
+  for (const e of session.exercises) {
+    if (!pain.length || changed(e.exerciseId) || !hurts(getExercise(e.exerciseId), pain) || done(e) >= e.sets.length) continue;
+    if (done(e)) {
+      setsChange(e, done(e), `Stop after the ${done(e)} logged sets: it loads your ${pain.join(" and ")}`);
+      continue;
+    }
+    const alt = alternativesFor(e.exerciseId, taken(), 1, pain)[0];
+    if (alt) swap(e, alt, `${spares} · ${alt.equipment}`);
+    else drop(e, `Loads your ${pain.join(" and ")}, nothing similar spares it`);
+  }
   const avoid = str(args.avoid_equipment).trim().toLowerCase();
   if (avoid) {
     for (const e of session.exercises) {
       if (done(e) || changed(e.exerciseId) || !getExercise(e.exerciseId).equipment.some((x) => x.toLowerCase().includes(avoid))) continue;
-      const alt = alternativesFor(e.exerciseId, taken(), 8).find((a) => !a.equipment.toLowerCase().includes(avoid));
+      const alt = alternativesFor(e.exerciseId, taken(), 8, pain).find((a) => !a.equipment.toLowerCase().includes(avoid));
       swap(e, alt ?? null, alt ? `No ${avoid} needed · ${alt.equipment}` : "");
     }
   }

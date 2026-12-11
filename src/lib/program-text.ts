@@ -1,5 +1,7 @@
 // Helpers for the OpenUI Lang text the model returns.
 
+import { painParts } from "./pain";
+
 /** Take the code out of a model reply: strip ``` fences and any prose around them. */
 export function extractProgram(raw: string): string {
   const fence = raw.match(/```[a-zA-Z-]*\n([\s\S]*?)(```|$)/);
@@ -341,6 +343,13 @@ export function guardProgram(program: string, question: string, base = "", final
     if (why) {
       drop.add(name);
       removed.push(`${name}: ${why}`);
+    }
+    // Pain: the lifts to leave out are decided by the tools from the body part; make sure they get it.
+    const sore = painParts(question);
+    const q = sore.length ? st.match(/\bQuery\(\s*"(search_exercises|swap_options|plan_adjustment)"\s*,\s*\{/) : null;
+    if (q && !/\bpain\s*:/.test(st)) {
+      rewrite.set(name, st.replace(q[0], `${q[0]}pain: "${sore.join(", ")}", `));
+      removed.push(`${name}: added pain: ${sore.join(", ")}`);
     }
   }
 

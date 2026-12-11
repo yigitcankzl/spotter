@@ -137,6 +137,7 @@ export const TOOL_SPECS: ToolSpec[] = [
       muscle: s("string"),
       equipment: s("string"),
       exclude_pattern: s("string", "movement patterns to leave out, comma separated, e.g. 'squat, lunge'"),
+      pain: s("string", "a sore body part when the lifter mentions pain (knee, shoulder, lower back, elbow, wrist, hip); the app leaves out every lift that loads it"),
       limit: s("number", "default 6"),
     }),
     outputSchema: obj({
@@ -163,7 +164,7 @@ export const TOOL_SPECS: ToolSpec[] = [
     name: "swap_options",
     description:
       "Alternatives from the catalog for one exercise: same primary muscles, same movement and equipment ranked first, excluding lifts already in today's workout. Pass options to SwapList.",
-    inputSchema: obj({ exercise: exerciseRef, limit: s("number", "default 5") }, ["exercise"]),
+    inputSchema: obj({ exercise: exerciseRef, limit: s("number", "default 5"), pain: s("string", "a sore body part when the lifter mentions pain (knee, shoulder, lower back, elbow, wrist, hip); the app leaves out every lift that loads it") }, ["exercise"]),
     outputSchema: obj({
       screenTitle: SCREEN_TITLE,
       found: s("boolean"),
@@ -297,6 +298,7 @@ export const TOOL_SPECS: ToolSpec[] = [
       sets: arr(obj({ exercise: exerciseRef, sets: s("number") })),
       avoid_equipment: s("string"),
       minutes: s("number"),
+      pain: s("string", "a sore body part when the lifter mentions pain (knee, shoulder, lower back, elbow, wrist, hip); the app leaves out every lift that loads it"),
     }),
     outputSchema: obj({
       screenTitle: SCREEN_TITLE,

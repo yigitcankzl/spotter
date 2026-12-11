@@ -66,8 +66,8 @@ picker = SwapList(opts, $swap, Action([@Run(swapEx)]))`,
 
   `### Pattern: pain or injury (no advice in your own words)
 safety = HealthNote()
-opts = Query("search_exercises", {muscle: "Quads", exclude_pattern: "squat, lunge"}, {results: []})
-optsSec = Section("Without squats or lunges", @Each(opts.results, "e", ExerciseCard(e)))`,
+opts = Query("search_exercises", {pain: "knee", limit: 8}, {results: []})
+optsSec = Section(opts.screenTitle, @Each(opts.results, "e", ExerciseCard(e)))`,
 
   `### Pattern: a Mutation behind a button (the summary card has its own Save button)
 sum = Query("workout_summary", {}, {lifts: [], prs: []})
