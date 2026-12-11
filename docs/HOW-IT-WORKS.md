@@ -30,6 +30,7 @@ The details behind the [README](../README.md): the daily loop, what the model wr
    - A pinned screen goes on home with one tap.
    - The demo starts with Today and three default widgets, written by hand and marked as defaults in `src/lib/home-widgets.ts`.
 10. **Ask about it.** Ask (the new-page icon) opens a new screen for any question about your training; each gets a generated screen whose numbers come from tool results. The question shows as a small caption under the screen's title. Change this screen (the pencil) edits the one you're on.
+11. **Say it instead of typing.** At the gym your hands are busy, so the Ask box and workout mode's "What changed" have a mic. Tap it and speak ("my knee is sore today", "the bench is taken"): the browser's own speech recognition (Web Speech API, no service, no dependency) writes the words into the input as you speak, and the final result is sent exactly as if typed. The mic turns red and pulses while it listens; a blocked microphone or silence gets a short message. Browsers without recognition (Firefox) don't show the mic (`src/components/VoiceButton.tsx`).
 
 What the model writes and what it doesn't:
 

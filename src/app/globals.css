@@ -3267,3 +3267,13 @@ a {
   .wm.is-asking .wm-ask { left: auto; right: 24px; top: 84px; bottom: 24px; width: 430px; max-height: none; transform: none; border: 2px solid var(--ink); border-radius: 16px; }
   .wm.is-asking .wm__top, .wm.is-asking .wm__progress, .wm.is-asking .wm__go, .wm.is-asking .wm__layout, .wm.is-asking .wm__nav { width: calc(100% - 502px); margin-left: 24px; margin-right: 0; }
 }
+
+/* Voice input: a mic beside the Ask and workout-change inputs; red and pulsing while it listens. */
+.voice { position: relative; display: inline-flex; flex: none; }
+.voice__btn { display: grid; place-items: center; width: 48px; height: 48px; border: 2px solid var(--ink); border-radius: 12px; background: var(--sheet); color: var(--ink); cursor: pointer; }
+.composer__bar .voice__btn { width: 44px; height: 44px; border: 0; border-radius: 99px; background: none; color: var(--ink); }
+.voice__btn.is-listening, .composer__bar .voice__btn.is-listening { border-color: var(--red); background: var(--red); color: #fff; animation: voice-pulse 1.2s ease-out infinite; }
+@keyframes voice-pulse { from { box-shadow: 0 0 0 0 rgba(194, 50, 30, 0.45); } to { box-shadow: 0 0 0 14px rgba(194, 50, 30, 0); } }
+@media (prefers-reduced-motion: reduce) { .voice__btn.is-listening { animation: none; } }
+.voice__msg { position: absolute; right: 0; bottom: calc(100% + 10px); z-index: 5; width: max-content; max-width: min(280px, 80vw); padding: 5px 11px; border-radius: 10px; background: var(--ink); color: var(--paper); font-family: var(--hand); font-size: 16px; line-height: 1.3; pointer-events: none; }
+.voice__msg.is-error { background: var(--red); }

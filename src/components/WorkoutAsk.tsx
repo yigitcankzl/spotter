@@ -10,6 +10,7 @@ import { errorMessage, generate } from "@/lib/generate";
 import { library } from "@/lib/library";
 import { toolProvider } from "@/lib/tools";
 import { ArrowUpIcon, CloseIcon } from "./icons";
+import { VoiceButton } from "./VoiceButton";
 
 // Said the way people say it between sets (the eval prompts live in docs/, not here).
 const IDEAS = ["Running late, need to leave soon", "Someone's on the rack I need", "Left shoulder feels off today"];
@@ -83,6 +84,7 @@ export function WorkoutAsk({ onClose }: { onClose: () => void }) {
             }}
           >
             <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="What changed? “shoulder feels off”, “have to leave in 15”…" aria-label="What changed" maxLength={300} />
+            <VoiceButton disabled={busy} onText={setText} onFinal={ask} />
             <button type="submit" className="btn btn--primary" disabled={!text.trim() || busy} aria-label="Ask">
               <ArrowUpIcon size={18} />
             </button>

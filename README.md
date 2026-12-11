@@ -10,7 +10,7 @@ Live demo: **[spotter.yigitcankzl.dev](https://spotter.yigitcankzl.dev)**
 
 - **Your program, written for you.** Say how you train, paste your routine, or import a Strong or Hevy export; the model writes the program as a screen you can edit by tapping (no model call) or by asking.
 - **Home is yours.** Today's workout, charts, records: each is a stored OpenUI program that re-runs its Queries with fresh data. "Add to home" works on any screen; a pencil changes any widget.
-- **Workout mode for the gym.** One lift at a time, big set rows, rest countdown, plates per side, kg or lb, offline. When something changes ("knee is sore today"), the model proposes a change card; code decides which lifts a sore knee, shoulder or back rules out.
+- **Workout mode for the gym.** One lift at a time, big set rows, rest countdown, plates per side, kg or lb, offline. When something changes ("knee is sore today", typed or said through the mic), the model proposes a change card; code decides which lifts a sore knee, shoulder or back rules out.
 - **Every weight comes from your log.** Tools that run in the browser compute every weight, PR, comparison and next-time call. The model writes the layout and the program's sets × reps; a guard checks every reply in code before it is shown and asks once more if it is broken.
 - **Finish, then next time.** The summary is written while you log the last sets, compares with the last time you did that workout (imported ones too), and leads to next session's weights.
 

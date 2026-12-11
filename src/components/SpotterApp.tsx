@@ -9,6 +9,7 @@ import { HOME_REQUEST, TODAY_ID, loadWidgets, resetWidgets, saveWidgets, type Ho
 import { loadDB, resetDemo, startFresh, storageProblem, subscribe } from "@/lib/store";
 import { toolProvider } from "@/lib/tools";
 import { ArrowUpIcon, BackIcon, CloseIcon, DumbbellIcon, HomeAddIcon, NewPageIcon, PencilIcon, PinIcon, PlusIcon, RefreshIcon } from "./icons";
+import { VoiceButton } from "./VoiceButton";
 import { NEXT_TIME_QUESTION, ScreenCaption } from "./blocks";
 import { FROM_HISTORY } from "./ProgramStart";
 import { WorkoutAsk } from "./WorkoutAsk";
@@ -498,7 +499,7 @@ export default function SpotterApp() {
           )}
         </main>
 
-        <Composer value={input} onChange={setInput} onSubmit={() => ask(input)} busy={view.kind === "screen" && view.streaming} />
+        <Composer value={input} onChange={setInput} onSubmit={(said) => ask(said ?? input)} busy={view.kind === "screen" && view.streaming} />
         <footer className="mobile-foot">
           <Attribution />
         </footer>
@@ -880,7 +881,7 @@ function ScreenSkeleton({ compact }: { compact?: boolean }) {
 }
 
 /** Asking opens a new screen. Collapsed to one "Ask" button until tapped, so screens don't sit under a chat bar. */
-function Composer({ value, onChange, onSubmit, busy }: { value: string; onChange: (v: string) => void; onSubmit: () => void; busy: boolean }) {
+function Composer({ value, onChange, onSubmit, busy }: { value: string; onChange: (v: string) => void; onSubmit: (said?: string) => void; busy: boolean }) {
   const [open, setOpen] = useState(false);
   if (!open)
     return (
@@ -909,6 +910,15 @@ function Composer({ value, onChange, onSubmit, busy }: { value: string; onChange
           placeholder="Ask Spotter about your training…"
           aria-label="Ask Spotter"
           maxLength={400}
+        />
+        <VoiceButton
+          disabled={busy}
+          onText={onChange}
+          onFinal={(said) => {
+            onChange(said);
+            onSubmit(said);
+            setOpen(false);
+          }}
         />
         <button type="button" className="composer__close" onClick={() => setOpen(false)} aria-label="Close">
           <CloseIcon size={18} />
