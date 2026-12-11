@@ -255,13 +255,13 @@ export const TOOL_SPECS: ToolSpec[] = [
   {
     name: "program_draft",
     description:
-      "A training program YOU write, checked by the app: each lift is matched to the exercise catalog, rest and load steps are filled in, lifts that need equipment the lifter lacks are flagged, and the taps the lifter made on the program screen (swap, remove, add, sets, reps) are applied. Pass the whole result to ProgramEditor. To change the program, rewrite this Query's days.",
+      "A training program YOU write, checked by the app: each lift is matched to the exercise catalog, rest and load steps are filled in, a lift that needs equipment the lifter lacks is swapped for one that fits, each day is cut to the minutes given (fitted lists what changed), and the taps the lifter made on the program screen (swap, remove, add, sets, reps) are applied. Pass the whole result to ProgramEditor. To change the program, rewrite this Query's days.",
     inputSchema: obj(
       {
         name: s("string", "short program name, e.g. 'Dumbbell 3-day'"),
         goal: s("string", "what the lifter asked for, in a few words"),
-        equipment: s("string", "equipment the lifter has, e.g. 'dumbbells, bench' or 'full gym'"),
-        minutes: s("number", "time per workout the lifter gave, if any"),
+        equipment: s("string", "equipment the lifter has or rules out, in their words, e.g. 'dumbbells only', 'full gym, no barbell'"),
+        minutes: s("number", "time per workout the lifter gave, if any; the app trims each day to it"),
         days: arr(obj({ name: s("string", "e.g. 'Push', 'Full body A'"), lifts: arr(s("string", "'Exercise Name SETSxREPS', e.g. 'Goblet Squat 3x10'")) })),
       },
       ["name", "days"],
@@ -272,6 +272,7 @@ export const TOOL_SPECS: ToolSpec[] = [
       status: s("string", "draft | active"),
       statusLabel: s("string"),
       warnings: arr(s("string")),
+      fitted: arr(s("string", "what the app swapped or trimmed to fit the equipment and minutes")),
       days: arr(obj({ name: s("string"), weekday: s("string"), focus: s("string"), summary: s("string"), lifts: arr(obj({ name: s("string"), target: s("string") })) })),
     }),
   },

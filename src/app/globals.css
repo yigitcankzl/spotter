@@ -3066,6 +3066,9 @@ a {
 .tag--draft { color: var(--red); }
 .pg__goal { font-family: var(--hand); font-size: 16px; color: var(--ink-3); }
 .pg__warn { margin: 0; padding: 10px 14px 10px 32px; border: 2px solid var(--red-stroke); border-radius: 12px; color: var(--red); background: #fff; font-size: 15px; }
+.pg__fit { padding: 8px 14px; border-left: 4px solid var(--hi); color: var(--ink-2); font-size: 15px; }
+.pg__fit strong { font-family: var(--hand); font-size: 17px; font-weight: 700; }
+.pg__fit ul { margin: 4px 0 0; padding-left: 18px; }
 .pg__days { display: grid; gap: 14px; }
 @media (min-width: 900px) { .pg__days { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .pg__day { padding: 12px 14px 14px; border-radius: 16px; --line-w: 2px; }

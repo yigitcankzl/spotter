@@ -26,7 +26,7 @@ OPENUI_LLM_API_KEY=...
 OPENUI_LLM_MODEL=your-model
 EOF
 npm run dev      # http://127.0.0.1:3000  (or: npm run build && npm start)
-node scripts/check-text.ts && node scripts/check-import.ts   # the checks
+node scripts/check-text.ts && node scripts/check-program.ts && node scripts/check-import.ts   # the checks
 ```
 
 The demo opens with 8 weeks of generated history (labelled as demo data); "Start fresh" or an import replaces it. Your log is stored in the browser; the model gets only the context a question needs (your program's days, today's lifts, a summary of your workouts). How it works, what the model writes and what the code decides, and the known limits: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md). Test runs: [docs/evals-day10.md](docs/evals-day10.md).

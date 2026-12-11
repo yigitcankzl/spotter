@@ -998,7 +998,7 @@ function formGuide(args: Args) {
 const ALWAYS_AVAILABLE = ["Bodyweight", "Bench"];
 const EQUIPMENT_WORDS: [RegExp, string[]][] = [
   [/dumbbell|\bdbs?\b/, ["Dumbbell"]],
-  [/barbell|\bbar\b|rack|powerlift/, ["Barbell", "EZ bar", "Squat rack"]],
+  [/barbell|(?<!(?:pull|chin)[ -]?up )\bbar\b|rack|powerlift/, ["Barbell", "EZ bar", "Squat rack"]],
   [/cable/, ["Cable"]],
   [/machine|smith/, ["Machine", "Smith machine"]],
   [/band/, ["Resistance band"]],
@@ -1007,9 +1007,22 @@ const EQUIPMENT_WORDS: [RegExp, string[]][] = [
   [/body ?weight|calisthenics|no equipment/, ["Pull-up bar", "Dip bars"]],
 ];
 
-/** Equipment the lifter named, or null for a full gym (nothing named). */
-function allowedEquipment(text: string): string[] | null {
-  const t = text.toLowerCase();
+/** What the lifter has (allowed: null is a full gym) and what they said they don't ("no barbell"). */
+export interface Gear {
+  allowed: string[] | null;
+  excluded: string[];
+}
+
+/** Equipment the lifter named, or a full gym when nothing is named. "no X" / "without X" rules X out. */
+export function equipmentLimits(text: string): Gear {
+  const excluded = new Set<string>();
+  const t = text.toLowerCase().replace(/\b(?:no|without|not? (?:a|any)|don'?t have(?: an?| any)?)\s+([a-z-]+(?:\s+[a-z-]+)?)/g, (whole, what: string) => {
+    if (/equipment/.test(what)) return whole;
+    const before = excluded.size;
+    for (const [re, eq] of EQUIPMENT_WORDS) if (re.test(what)) eq.forEach((e) => excluded.add(e));
+    if (/\bbench/.test(what)) excluded.add("Bench");
+    return excluded.size > before ? " " : whole;
+  });
   const set = new Set(ALWAYS_AVAILABLE);
   let named = false;
   for (const [re, eq] of EQUIPMENT_WORDS)
@@ -1018,10 +1031,13 @@ function allowedEquipment(text: string): string[] | null {
       eq.forEach((e) => set.add(e));
     }
   // Barbells plus cables or machines means a gym: everything is there (pull-up bar, dip bars...).
-  if (set.has("Barbell") && (set.has("Cable") || set.has("Machine"))) return null;
-  return named ? [...set] : null;
+  const gym = !named || (set.has("Barbell") && (set.has("Cable") || set.has("Machine")));
+  return { allowed: gym ? null : [...set].filter((x) => !excluded.has(x)), excluded: [...excluded] };
 }
-const fitsEquipment = (e: (typeof CATALOG)[number], allowed: string[] | null) => !allowed || e.equipment.every((x) => allowed.includes(x));
+const fitsEquipment = (e: (typeof CATALOG)[number], gear: Gear) =>
+  (!gear.allowed || e.equipment.every((x) => gear.allowed!.includes(x))) && !e.equipment.some((x) => gear.excluded.includes(x));
+const missingEquipment = (e: (typeof CATALOG)[number], gear: Gear) =>
+  e.equipment.filter((x) => (gear.allowed && !gear.allowed.includes(x)) || gear.excluded.includes(x));
 
 const COMPOUND = new Set(["squat", "hinge", "lunge", "hip-thrust", "bench", "overhead-press", "row", "pull-up", "leg-press"]);
 
@@ -1083,11 +1099,74 @@ const programSig = (p: Program) => JSON.stringify([p.name, p.days.map((d) => [d.
 const dayMinutes = (d: ProgramDay) => Math.round(d.exercises.reduce((m, e) => m + e.sets * (e.restSec + 40), 0) / 60 / 5) * 5;
 const WEEKDAY = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
+const joinNames = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+const isAccessory = (id: string) => !COMPOUND.has(getExercise(id).sketch.split(":")[0]);
+
+/**
+ * Fit one day the model wrote to the lifter's limits, in code. A lift that needs equipment they don't
+ * have is swapped for a catalog lift that fits (or left out). Then, with a time budget, the day is cut
+ * to it by the same estimate the warning uses: accessories go first (last ones first), then sets above 3
+ * come off, then lifts go from the end down to 4, then sets down to 2, then lifts down to 1.
+ * Returns what changed, in words.
+ */
+export function fitDay(day: ProgramDay, minutes: number, gear: Gear): string[] {
+  const notes: string[] = [];
+  // A lift swapped in for equipment and then cut for time is named as the lift the model wrote.
+  const swappedFor = new Map<string, { from: string; note: string }>();
+  const ex = day.exercises;
+  for (let i = 0; i < ex.length; i++) {
+    const e = getExercise(ex[i].exerciseId);
+    if (fitsEquipment(e, gear)) continue;
+    const need = missingEquipment(e, gear).join(", ").toLowerCase();
+    const ids = ex.map((x) => x.exerciseId);
+    const alt = alternativesFor(e.id, ids, 40).find((a) => fitsEquipment(getExercise(a.id), gear));
+    if (alt) {
+      ex[i] = planned(alt.id, ex[i].sets, ex[i].reps);
+      swappedFor.set(alt.id, { from: e.name, note: `${alt.name} instead of ${e.name} (no ${need})` });
+    } else {
+      ex.splice(i--, 1);
+      notes.push(`${e.name} left out (needs ${need})`);
+    }
+  }
+  const kept = () => [...swappedFor].filter(([id]) => ex.some((x) => x.exerciseId === id)).map(([, s]) => s.note);
+  if (!(minutes > 0)) return [...kept(), ...notes];
+  const over = () => dayMinutes(day) > minutes;
+  const nameOf = (id: string) => swappedFor.get(id)?.from ?? getExercise(id).name;
+  const dropped: string[] = [];
+  const setsFrom = new Map<string, number>();
+  // Take one set off the lift with the most sets above `floor`; on a tie an accessory, then the later one.
+  const fewerSets = (floor: number) => {
+    const pick = ex
+      .map((e, i) => ({ e, rank: e.sets * 100 + (isAccessory(e.exerciseId) ? 50 : 0) + i }))
+      .filter((x) => x.e.sets > floor)
+      .sort((a, b) => b.rank - a.rank)[0]?.e;
+    if (!pick) return false;
+    if (!setsFrom.has(pick.exerciseId)) setsFrom.set(pick.exerciseId, pick.sets);
+    pick.sets--;
+    return true;
+  };
+  for (let i = ex.length - 1; over() && ex.length > 2 && i >= 0; i--)
+    if (isAccessory(ex[i].exerciseId)) dropped.unshift(nameOf(ex.splice(i, 1)[0].exerciseId));
+  while (over() && fewerSets(3));
+  while (over() && ex.length > 4) dropped.push(nameOf(ex.pop()!.exerciseId));
+  while (over() && fewerSets(2));
+  while (over() && ex.length > 1) dropped.push(nameOf(ex.pop()!.exerciseId));
+  // "3 sets instead of 4 on Goblet Squat and Kroc Row"
+  const bySets = new Map<string, string[]>();
+  for (const [id, from] of setsFrom) {
+    const to = ex.find((e) => e.exerciseId === id)?.sets;
+    if (to !== undefined && to < from) bySets.set(`${to} sets instead of ${from}`, [...(bySets.get(`${to} sets instead of ${from}`) ?? []), getExercise(id).name]);
+  }
+  const fewer = [...bySets].map(([what, names]) => `${what} on ${joinNames(names)}`);
+  const what = [dropped.length ? `left out ${joinNames(dropped)}` : "", ...fewer].filter(Boolean).join("; ");
+  return [...kept(), ...notes, ...(what ? [`${day.name}: ${what}, to fit ${minutes} min`] : [])];
+}
+
 function programDraft(args: Args) {
   const name = str(args.name).trim().slice(0, 40) || "My program";
   const minutes = num(args.minutes, 0);
   const equipmentText = Array.isArray(args.equipment) ? args.equipment.join(", ") : str(args.equipment);
-  const allowed = allowedEquipment(equipmentText);
+  const gear = equipmentLimits(equipmentText);
   const rawDays = Array.isArray(args.days) ? args.days.slice(0, 7) : [];
   const unknown: string[] = [];
   const program: Program = {
@@ -1106,6 +1185,9 @@ function programDraft(args: Args) {
       return { key: `draft-d${i}`, name: str(o.name).trim().slice(0, 40) || `Day ${i + 1}`, focus: "", weekday: 0, exercises };
     }),
   };
+
+  // The model's days fit the lifter's equipment and minutes in code, before their own taps go on top.
+  const fitted = [...new Set(program.days.flatMap((d) => fitDay(d, minutes, gear)))];
 
   // Lifts the lifter changed by tapping, kept across model edits of the same program: matched by name, or
   // carried over when "Change this screen" renamed it (the lifter is told, so no tap is lost silently).
@@ -1136,8 +1218,8 @@ function programDraft(args: Args) {
     if (minutes > 0 && mins > minutes + 5) warnings.push(`${d.name} runs about ${mins} min, over your ${minutes}`);
     const lifts = d.exercises.map((p) => {
       const e = getExercise(p.exerciseId);
-      const fits = fitsEquipment(e, allowed);
-      if (!fits) warnings.push(`${e.name} needs ${e.equipment.filter((x) => !allowed?.includes(x)).join(", ")}`);
+      const fits = fitsEquipment(e, gear);
+      if (!fits) warnings.push(`${e.name} needs ${missingEquipment(e, gear).join(", ")}`);
       const last = lastPerformance(db, e.id, isoDate(addDays(new Date(), 1)));
       return {
         id: e.id,
@@ -1151,13 +1233,13 @@ function programDraft(args: Args) {
         fits,
         startLabel: last ? `Last time ${fmtSet(last.sets.reduce((a, b) => (b.kg > a.kg ? b : a)))}` : "",
         alternatives: alternativesFor(e.id, ids, 12)
-          .filter((a) => fitsEquipment(getExercise(a.id), allowed))
+          .filter((a) => fitsEquipment(getExercise(a.id), gear))
           .slice(0, 4)
           .map((a) => ({ name: a.name, why: a.why })),
       };
     });
     const muscles = new Set(d.exercises.flatMap((e) => getExercise(e.exerciseId).primary));
-    const addOptions = CATALOG.filter((e) => !ids.includes(e.id) && fitsEquipment(e, allowed) && e.primary.some((m) => muscles.has(m)))
+    const addOptions = CATALOG.filter((e) => !ids.includes(e.id) && fitsEquipment(e, gear) && e.primary.some((m) => muscles.has(m)))
       .sort((a, b) => Number(COMPOUND.has(b.sketch.split(":")[0])) - Number(COMPOUND.has(a.sketch.split(":")[0])))
       .slice(0, 5)
       .map((e) => ({ name: e.name, why: e.primary.join(" · ") }));
@@ -1175,7 +1257,9 @@ function programDraft(args: Args) {
   const active = activeProgram(db);
   const saved = !!active && programSig({ ...active, name: active.name }) === programSig(program);
   const avg = days.length ? Math.round(days.reduce((m, d) => m + d.minutes, 0) / days.length / 5) * 5 : 0;
-  const equipmentLabel = allowed ? allowed.filter((x) => !ALWAYS_AVAILABLE.includes(x)).join(", ") || "Bodyweight" : "Full gym";
+  const equipmentLabel = gear.allowed
+    ? gear.allowed.filter((x) => !ALWAYS_AVAILABLE.includes(x)).join(", ") || "Bodyweight"
+    : `Full gym${gear.excluded.length ? `, no ${gear.excluded[0].toLowerCase()}` : ""}`;
   return {
     found: days.length > 0,
     name,
@@ -1186,6 +1270,7 @@ function programDraft(args: Args) {
     statusLabel: saved ? "Your active program" : "Draft: not saved yet",
     minutesTarget: minutes,
     warnings,
+    fitted,
     notice: renamed ? `Renamed from “${from}”: your ${edits.length} tap edit${edits.length === 1 ? "" : "s"} carried over` : "",
     days,
     totalSets: days.reduce((n, d) => n + d.sets, 0),

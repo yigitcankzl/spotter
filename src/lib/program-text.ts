@@ -283,6 +283,38 @@ export function dropRef(program: string, name: string): string {
     .replace(new RegExp(`\\[\\s*${name}\\b\\s*,?\\s*`, "g"), "[");
 }
 
+/** A time budget in the lifter's words: "45 minutes", "a 45-min workout", "an hour". 0 when none. */
+export function minutesIn(question: string): number {
+  const m = question.match(/\b(\d{2,3})\s*-?\s*(?:min|mins|minutes?)\b/i);
+  if (m) return +m[1] >= 10 && +m[1] <= 180 ? +m[1] : 0;
+  return /\b(?:an|one|1) hour\b/i.test(question) ? 60 : 0;
+}
+
+const GEAR = String.raw`(?:dumbbells?|barbells?|kettlebells?|cables?|machines?|(?:resistance )?bands?|pull.?up bar|dip bars?|bench)`;
+/** Equipment limits in the lifter's words ("dumbbells only", "no barbell", "bodyweight"); "" when they set none. */
+export function equipmentIn(question: string): string {
+  const re = new RegExp(String.raw`\b(?:(?:only|just|nothing but)\s+(?:an? |some )?${GEAR}|(?:no|without)\s+(?:an? |any )?${GEAR}|${GEAR}\s+only|body ?weight|calisthenics|no equipment)\b`, "gi");
+  return [...question.matchAll(re)].map((m) => m[0].toLowerCase()).join(", ");
+}
+
+/**
+ * The lifter's time and equipment limits go into program_draft, where code fits the days to them:
+ * a minute budget in the question always wins, and equipment is added when the model left it out of a
+ * new program. Returns the statement unchanged when there is nothing to add.
+ */
+export function withProgramLimits(st: string, question: string, newProgram: boolean): string {
+  const head = st.match(/\bQuery\(\s*"program_draft"\s*,\s*\{/);
+  if (!head) return st;
+  const at = st.indexOf(head[0]) + head[0].length;
+  const put = (s: string, kv: string) => s.slice(0, at) + kv + (/^\s*\}/.test(s.slice(at)) ? "" : ", ") + s.slice(at);
+  let out = st;
+  const minutes = minutesIn(question);
+  if (minutes) out = /\bminutes\s*:\s*\d+/.test(out) ? out.replace(/\bminutes\s*:\s*\d+/, `minutes: ${minutes}`) : put(out, `minutes: ${minutes}`);
+  const gear = newProgram ? equipmentIn(question) : "";
+  if (gear && !/\bequipment\s*:/.test(out)) out = put(out, `equipment: "${gear}"`);
+  return out;
+}
+
 export interface Guarded {
   program: string;
   /** what was taken out, for the log */
@@ -344,6 +376,12 @@ export function guardProgram(program: string, question: string, base = "", final
       drop.add(name);
       removed.push(`${name}: ${why}`);
     }
+    // Time and equipment: code fits the program to them, so program_draft must get what the lifter said.
+    const limited = withProgramLimits(st, question, !base);
+    if (limited !== st) {
+      rewrite.set(name, limited);
+      removed.push(`${name}: added the lifter's limits to program_draft`);
+    }
     // Pain: the lifts to leave out are decided by the tools from the body part; make sure they get it.
     const sore = painParts(question);
     const q = sore.length ? st.match(/\bQuery\(\s*"(search_exercises|swap_options|plan_adjustment)"\s*,\s*\{/) : null;
@@ -357,6 +395,15 @@ export function guardProgram(program: string, question: string, base = "", final
     .filter((st) => !drop.has(statementNames(st)[0] ?? ""))
     .map((st) => rewrite.get(statementNames(st)[0] ?? "") ?? st)
     .join("\n");
+  // "Fit each day in 45 minutes" on a program screen: if the patch left the draft alone, change it here.
+  if (final && base && !/Query\(\s*"program_draft"/.test(program)) {
+    const draft = splitStatements(base).find((st) => /^\w+\s*=\s*Query\(\s*"program_draft"/.test(st));
+    const limited = draft && withProgramLimits(draft, question, false);
+    if (draft && limited !== draft) {
+      out = `${out}\n${limited}`;
+      removed.push(`${statementNames(draft)[0]}: added the lifter's limits to program_draft`);
+    }
+  }
   for (const name of drop) out = dropRef(out, name);
 
   // Actions: keep only steps that run a defined Query/Mutation or talk to the assistant.
