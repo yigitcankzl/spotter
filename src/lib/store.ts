@@ -1,5 +1,6 @@
 // Browser-only training log, kept in localStorage.
 
+import { isoDate } from "./dates";
 import { buildSeed } from "./seed";
 import type { DB } from "./types";
 
@@ -17,7 +18,13 @@ export function loadDB(): DB {
       const parsed = JSON.parse(raw) as DB;
       if (parsed?.version === 1 && Array.isArray(parsed.sessions)) {
         cache = parsed;
-        return parsed;
+        // Demo history is generated relative to the day it was seeded; regenerate it on a later day
+        // so "yesterday" and "this week" stay true. The lifter's own program and draft are kept.
+        if (parsed.demo && parsed.seededOn < isoDate(new Date())) {
+          cache = { ...buildSeed(), program: parsed.program, draft: parsed.draft };
+          persist();
+        }
+        return cache;
       }
     }
   } catch {
@@ -28,12 +35,24 @@ export function loadDB(): DB {
   return cache;
 }
 
+let storageFailed = false;
+
+/** True once a write to localStorage failed: the app shows a warning instead of claiming it saved. */
+export const storageProblem = () => storageFailed;
+
+/** Storage full or blocked: keep working in memory, and tell the lifter it will not survive a reload. */
+export function reportStorageError() {
+  if (storageFailed) return;
+  storageFailed = true;
+  listeners.forEach((l) => l());
+}
+
 function persist() {
   if (typeof window === "undefined" || !cache) return;
   try {
     window.localStorage.setItem(KEY, JSON.stringify(cache));
   } catch {
-    // storage full or blocked: keep the in-memory copy
+    reportStorageError();
   }
 }
 
@@ -54,7 +73,7 @@ export function resetDemo() {
 
 /** Empty log for a real lifter: no demo history. */
 export function startFresh() {
-  cache = { version: 1, demo: false, lifter: { name: "", unit: "kg" }, seededOn: new Date().toISOString().slice(0, 10), sessions: [] };
+  cache = { version: 1, demo: false, lifter: { name: "", unit: "kg" }, seededOn: isoDate(new Date()), sessions: [], program: null };
   persist();
   listeners.forEach((l) => l());
 }

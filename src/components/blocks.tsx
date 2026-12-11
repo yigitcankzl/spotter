@@ -149,6 +149,7 @@ export function ActionButtonView({ label, action, variant }: { label: string; ac
 
 interface PlanLike {
   day?: string;
+  skippedLabel?: string;
   dateLabel?: string;
   status?: string;
   doneSets?: number;
@@ -162,6 +163,8 @@ interface PlanLike {
 
 export function WorkoutProgressView({ plan }: { plan: PlanLike | null | undefined }) {
   const mode = useWorkoutMode();
+  const trigger = useTriggerAction();
+  const streaming = useIsStreaming();
   const done = n(plan?.doneSets);
   const total = n(plan?.totalSets);
   const pct = total ? Math.round((done / total) * 100) : 0;
@@ -198,10 +201,17 @@ export function WorkoutProgressView({ plan }: { plan: PlanLike | null | undefine
           <span>kg lifted</span>
         </div>
       </div>
+      {plan?.skippedLabel ? <div className="wp__foot wp__skipped">{plan.skippedLabel}</div> : null}
       {plan?.lastTime ? <div className="wp__foot">{[plan.focus, plan.lastTime].filter(Boolean).join(" · ")}</div> : null}
       {plan && plan.status !== "done" && total ? (
         <button type="button" className="btn btn--primary wp__start" onClick={enterWorkoutMode}>
           {mode ? "Resume workout mode" : done ? "Continue in workout mode" : "Start workout"}
+        </button>
+      ) : null}
+      {/* Finish only once something is logged; it asks for the summary screen. */}
+      {plan && plan.status !== "done" && done > 0 ? (
+        <button type="button" className="btn btn--secondary wp__start" disabled={streaming} onClick={() => trigger("Finish my workout")}>
+          Finish workout
         </button>
       ) : null}
     </div>
@@ -517,7 +527,7 @@ export function WorkoutSummaryView({ summary, onSave }: { summary: SummaryLike |
       <div className="stats sum__stats">
         <StatView label="Sets" value={summary.setsLabel} />
         <StatView label="Lifted" value={summary.volumeLabel} hint={summary.compareLabel} tone="accent" />
-        <StatView label="PRs" value={summary.prLabel} tone={summary.prCount ? "pr" : null} />
+        <StatView label={summary.prCount ? "New PRs" : "PRs"} value={summary.prCount ? summary.prCount : summary.prLabel} tone={summary.prCount ? "pr" : null} />
         <StatView label="Time" value={summary.minutesLabel} />
       </div>
       <div className="sum__table" role="table">
@@ -651,6 +661,7 @@ export function FormGuideView({ guide }: { guide: FormGuideLike | null | undefin
         </div>
       ) : null}
       {!guide.hasGuide && guide.description ? <p className="ex__desc">{guide.description}</p> : null}
+      {!guide.hasGuide && !guide.description ? <p className="ex__desc">No written guide for this lift yet: the drawing shows how it moves.</p> : null}
       {guide.source ? (
         <p className="ex__src">
           Source: {guide.source}

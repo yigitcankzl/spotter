@@ -6,7 +6,7 @@
 // localStorage, so a reload or a minimise comes back to the same place.
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { subscribe } from "@/lib/store";
+import { reportStorageError, storageProblem, subscribe } from "@/lib/store";
 import { toolProvider } from "@/lib/tools";
 import { MovementSketchView } from "./MovementSketch";
 import { BackIcon, ChevronIcon, CloseIcon, PenTick, SwapIcon } from "./icons";
@@ -48,7 +48,8 @@ function write(next: ModeState | null) {
     if (next) localStorage.setItem(KEY, JSON.stringify(next));
     else localStorage.removeItem(KEY);
   } catch {
-    // storage blocked: the mode still works for this page
+    // storage blocked: the mode still works for this page, and the app says it won't survive a reload
+    reportStorageError();
   }
   listeners.forEach((l) => l());
 }
@@ -322,13 +323,31 @@ function Mode({ mode, plan, now, elapsed, onFinish }: { mode: ModeState; plan: P
           {plan.doneSets}/{plan.totalSets}
           <small>sets</small>
         </span>
-        <button type="button" className="btn btn--secondary btn--sm wm__finish" onClick={finish}>
-          Finish
-        </button>
+        {/* Finish only once a set is logged; before that the mode can just be closed. */}
+        {plan.doneSets > 0 ? (
+          <button type="button" className="btn btn--secondary btn--sm wm__finish" onClick={finish}>
+            Finish
+          </button>
+        ) : (
+          <button type="button" className="btn btn--ghost btn--sm wm__finish" onClick={() => write(null)}>
+            Close
+          </button>
+        )}
       </header>
       <div className="wm__progress" aria-hidden>
         <span style={{ width: `${plan.totalSets ? (plan.doneSets / plan.totalSets) * 100 : 0}%` }} />
       </div>
+      {storageProblem() ? (
+        <div className="storage-warn" role="alert">
+          This browser isn’t saving your log. Sets you log now are lost when the tab closes.
+        </div>
+      ) : null}
+      {/* In the flow under the header, so it never covers a set row. */}
+      {flash ? (
+        <div className="wm__go" role="status">
+          Rest’s up. Next set!
+        </div>
+      ) : null}
 
       <div className="wm__layout">
         <nav className={`wm__overview ${overview ? "is-open" : ""}`} aria-label="All lifts">
@@ -387,7 +406,7 @@ function Mode({ mode, plan, now, elapsed, onFinish }: { mode: ModeState; plan: P
                   </div>
                 ) : nextSet >= 0 ? (
                   <b className="wm__next-set">
-                    Set {nextSet + 1} · {rows[nextSet].kg > 0 ? `${fmtKg(rows[nextSet].kg)} × ${rows[nextSet].reps}` : `BW × ${rows[nextSet].reps}`}
+                    Set {nextSet + 1} · {rows[nextSet].kg > 0 ? `${fmtKg(rows[nextSet].kg)} × ${rows[nextSet].reps}` : `${rows[nextSet].reps} reps`}
                   </b>
                 ) : (
                   <b className="wm__next-set">Last set done</b>
@@ -464,11 +483,6 @@ function Mode({ mode, plan, now, elapsed, onFinish }: { mode: ModeState; plan: P
           Next <BackIcon size={18} style={{ transform: "rotate(180deg)" }} />
         </button>
       </footer>
-      {flash ? (
-        <div className="wm__go" role="status">
-          Rest’s up. Next set!
-        </div>
-      ) : null}
     </div>
   );
 }
