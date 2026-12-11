@@ -21,6 +21,8 @@ export interface PlanExercise {
   note?: string;
   restSec?: number;
   swappedFrom?: string | null;
+  /** a loaded lift with no weight yet */
+  pickWeight?: boolean;
   canSwap?: boolean;
   alternatives?: { name: string; why?: string }[];
   doneSets?: number;
@@ -203,7 +205,7 @@ export function SetLoggerView({
               inputMode="decimal"
               aria-label={`Set ${i + 1} ${currentUnit()}`}
               value={r.kg}
-              placeholder="0"
+              placeholder={exercise?.pickWeight ? "pick" : "0"}
               disabled={r.done}
               onChange={(e) => update(i, { kg: e.target.value.replace(/[^\d.]/g, "") })}
             />

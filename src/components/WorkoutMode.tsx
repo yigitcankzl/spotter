@@ -100,6 +100,7 @@ interface PlanExercise {
   step?: number;
   reps?: number;
   suggestedKg?: number;
+  pickWeight?: boolean;
   canSwap?: boolean;
   alternatives?: { name: string; why?: string }[];
   doneSets: number;
@@ -462,6 +463,8 @@ function Mode({ mode, plan, now, elapsed, onFinish, askPanel }: { mode: ModeStat
                     <span>
                       {fmtKg(ex.suggestedKg)} {unit} suggested
                     </span>
+                  ) : ex.pickWeight ? (
+                    <span>Pick a weight</span>
                   ) : null}
                 </div>
                 {ex.note ? <p className="wm__note">{ex.note}</p> : null}
@@ -504,7 +507,7 @@ function Mode({ mode, plan, now, elapsed, onFinish, askPanel }: { mode: ModeStat
                       {s.prev}
                     </span>
                     <span className="wm__set-steps">
-                      <Stepper label={`Set ${i + 1} ${unit}`} unit={unit} value={rows[i].kg} step={ex.step ?? 2.5} disabled={s.done} onChange={(v) => setDraft(i, { kg: v })} />
+                      <Stepper label={`Set ${i + 1} ${unit}`} unit={unit} blank={ex.pickWeight} value={rows[i].kg} step={ex.step ?? 2.5} disabled={s.done} onChange={(v) => setDraft(i, { kg: v })} />
                       <Stepper label={`Set ${i + 1} reps`} unit="reps" value={rows[i].reps} step={1} disabled={s.done} onChange={(v) => setDraft(i, { reps: v })} />
                     </span>
                     <button type="button" className="wm__tick" aria-pressed={s.done} aria-label={s.done ? `Undo set ${i + 1}` : `Done set ${i + 1}`} disabled={busy} onClick={() => tick(i)}>
@@ -533,9 +536,11 @@ function Mode({ mode, plan, now, elapsed, onFinish, askPanel }: { mode: ModeStat
   );
 }
 
-function Stepper({ label, unit, value, step, disabled, onChange }: { label: string; unit: string; value: number; step: number; disabled?: boolean; onChange: (v: number) => void }) {
-  const [text, setText] = useState(fmtKg(value));
-  useEffect(() => setText(fmtKg(value)), [value]);
+function Stepper({ label, unit, value, step, disabled, blank, onChange }: { label: string; unit: string; value: number; step: number; disabled?: boolean; blank?: boolean; onChange: (v: number) => void }) {
+  // blank: a loaded lift with no weight yet shows an empty "pick" field, not 0.
+  const show = (v: number) => (blank && v <= 0 ? "" : fmtKg(v));
+  const [text, setText] = useState(show(value));
+  useEffect(() => setText(show(value)), [value, blank]);
   const set = (v: number) => onChange(Math.max(0, Math.round(v * 100) / 100));
   return (
     <div className={`wm__step ${disabled ? "is-disabled" : ""}`}>
@@ -547,6 +552,7 @@ function Stepper({ label, unit, value, step, disabled, onChange }: { label: stri
           inputMode="decimal"
           aria-label={label}
           value={text}
+          placeholder={blank ? "pick" : undefined}
           disabled={disabled}
           onChange={(e) => setText(e.target.value.replace(/[^\d.]/g, ""))}
           onBlur={() => set(Number(text) || 0)}

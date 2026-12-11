@@ -61,6 +61,58 @@ function lastPerformance(db: DB, exerciseId: string, beforeIso: string, dayKey?:
   return null;
 }
 
+const LOADED = ["Barbell", "Dumbbell", "Machine", "Smith machine", "Cable", "EZ bar"];
+/** A lift you add weight to (not bodyweight, a band or a carry by feel): 0 kg there means "not chosen yet". */
+const isLoaded = (id: string) => {
+  const e = getExercise(id);
+  return e.category === "Custom" || e.equipment.some((x) => LOADED.includes(x));
+};
+const kind = (id: string) => {
+  const eq = getExercise(id).equipment;
+  return eq.includes("Dumbbell") ? "db" : eq.includes("Barbell") || eq.includes("EZ bar") || eq.includes("Smith machine") ? "bb" : "machine";
+};
+
+/**
+ * A first weight for a lift with no history of its own: a similar lift's e1RM (the lift it replaces first),
+ * scaled for the equipment and worked back to the target reps, rounded down. Null when nothing is similar.
+ * ponytail: fixed equipment ratios (barbell -> one dumbbell 0.4, -> machine 0.8); a per-lift strength table if they read wrong.
+ */
+function startFromSimilar(db: DB, toId: string, reps: number, beforeIso: string, fromId?: string | null) {
+  if (!isLoaded(toId)) return null;
+  const to = getExercise(toId);
+  const similar = (id: string) => {
+    const e = getExercise(id);
+    return id === fromId || (!!to.pattern && e.pattern === to.pattern && e.primary.some((m) => to.primary.includes(m)));
+  };
+  const ids = [...new Set([...(fromId ? [fromId] : []), ...db.sessions.flatMap((s) => s.exercises.map((e) => e.exerciseId))])].filter(
+    (id) => id !== toId && isLoaded(id) && similar(id),
+  );
+  for (const id of ids) {
+    const last = lastPerformance(db, id, beforeIso);
+    if (!last) continue;
+    const best = Math.max(...last.sets.map((x) => e1rm(x.kg, x.reps)));
+    const [a, b] = [kind(id), kind(toId)];
+    const ratio = a === b ? 0.9 : a === "bb" && b === "db" ? 0.4 : a === "db" && b === "bb" ? 2 : a === "db" ? 1.6 : b === "db" ? 0.35 : 0.8;
+    const raw = (best * ratio) / (1 + reps / 30);
+    const grid = currentUnit() === "kg" ? 2.5 : 5 / 2.20462262185;
+    const kg = Math.floor(raw / grid) * grid;
+    if (kg > 0) return { kg, note: `Start light: from your ${getExercise(id).name}` };
+  }
+  return null;
+}
+
+/** The first weight for a lift: its own last top set, a similar lift scaled, or "pick a weight" (kg 0). */
+function startLoad(db: DB, toId: string, reps: number, beforeIso: string, fromId?: string | null) {
+  const own = lastPerformance(db, toId, beforeIso);
+  if (own) return { kg: Math.max(...own.sets.map((x) => x.kg)), note: "Based on your last session" };
+  return (
+    startFromSimilar(db, toId, reps, beforeIso, fromId) ?? {
+      kg: 0,
+      note: isLoaded(toId) ? "New lift: pick a weight you can do for the reps" : "Bodyweight",
+    }
+  );
+}
+
 /** The overload suggestion, on the lifter's plate grid (whole 5 lb in lb). */
 function suggestLoad(...args: Parameters<typeof suggestLoadKg>) {
   const s = suggestLoadKg(...args);
@@ -68,7 +120,7 @@ function suggestLoad(...args: Parameters<typeof suggestLoadKg>) {
 }
 
 /** Progressive overload: add the step if every set hit the target last time (ignoring deloads). */
-function suggestLoadKg(db: DB, exerciseId: string, dayKey: string, reps: number, step: number, beforeIso: string) {
+function suggestLoadKg(db: DB, exerciseId: string, dayKey: string, reps: number, step: number, beforeIso: string, fromId?: string | null) {
   // A weight the lifter accepted on the "Next time" screen wins until the lift is done again.
   const target = db.targets?.[exerciseId];
   if (target && target.date < beforeIso) {
@@ -90,9 +142,7 @@ function suggestLoadKg(db: DB, exerciseId: string, dayKey: string, reps: number,
       ? { kg: kg + stepKgForUnit(step), note: `+${fmtKg(stepInUnit(step))} ${currentUnit()}: you hit every rep last time` }
       : { kg, note: "Same weight: finish all reps first" };
   }
-  const any = lastPerformance(db, exerciseId, beforeIso);
-  if (any) return { kg: Math.max(...any.sets.map((x) => x.kg)), note: "Based on your last session" };
-  return { kg: 0, note: "New exercise: pick a weight you can do for the reps" };
+  return startLoad(db, exerciseId, reps, beforeIso, fromId);
 }
 
 /** The day after the last finished one in the active program (the first day after a program change). */
@@ -156,7 +206,7 @@ function getTodayPlan(args: Args = {}) {
     const planned = day.exercises.find((p) => p.exerciseId === ex.exerciseId);
     const reps = planned?.reps ?? ex.sets[0]?.reps ?? 10;
     const prev = lastPerformance(db, ex.exerciseId, t, day.key) ?? lastPerformance(db, ex.exerciseId, t);
-    const hint = suggestLoad(db, ex.exerciseId, day.key, reps, planned?.step ?? 2.5, t);
+    const hint = suggestLoad(db, ex.exerciseId, day.key, reps, planned?.step ?? 2.5, t, ex.swappedFrom);
     return {
       id: ex.exerciseId,
       name: info.name,
@@ -168,7 +218,9 @@ function getTodayPlan(args: Args = {}) {
       reps,
       suggestedKg: hint.kg,
       target: `${ex.sets.length} × ${reps}`,
-      note: ex.swappedFrom ? `Swapped in for ${getExercise(ex.swappedFrom).name}` : hint.note,
+      note: ex.swappedFrom ? `Swapped in for ${getExercise(ex.swappedFrom).name} · ${hint.note.replace(/^Based on your last session$/, "from your last time")}` : hint.note,
+      /** a loaded lift with no weight yet: show "pick a weight", never 0 kg */
+      pickWeight: hint.kg <= 0 && isLoaded(ex.exerciseId),
       swappedFrom: ex.swappedFrom ?? null,
       canSwap: !ex.sets.some((s) => s.done),
       alternatives: alternativesFor(ex.exerciseId, session.exercises.map((e) => e.exerciseId), 3).map((a) => ({ name: a.name, why: a.why })),
@@ -304,8 +356,7 @@ function swapExercise(args: Args) {
     if (!ex) throw new Error(`${from.name} is not in today's workout`);
     if (from.id === to.id) return { ok: true, message: `${to.name} is already in today's workout` };
     if (ex.sets.some((s) => s.done)) throw new Error(`You already logged sets of ${from.name}`);
-    const prev = lastPerformance(db, to.id, session.date);
-    const kg = prev ? Math.max(...prev.sets.map((s) => s.kg)) : 0;
+    const kg = snapKg(startLoad(db, to.id, ex.sets[0]?.reps ?? 8, session.date, from.id).kg);
     ex.swappedFrom = ex.swappedFrom ?? from.id;
     ex.exerciseId = to.id;
     ex.sets = ex.sets.map((s) => ({ kg, reps: s.reps, done: false }));
@@ -1297,10 +1348,10 @@ function applyAdjustment() {
       if (!e) continue;
       if (c.kind === "drop" && !doneSets(e).length) session.exercises = session.exercises.filter((x) => x !== e);
       if (c.kind === "swap" && !doneSets(e).length) {
-        const prev = lastPerformance(db, c.to!, session.date);
+        const kg = snapKg(startLoad(db, c.to!, e.sets[0]?.reps ?? 8, session.date, e.exerciseId).kg);
         e.swappedFrom = e.swappedFrom ?? e.exerciseId;
         e.exerciseId = c.to!;
-        e.sets = e.sets.map((s) => ({ kg: prev ? Math.max(...prev.sets.map((x) => x.kg)) : 0, reps: s.reps, done: false }));
+        e.sets = e.sets.map((s) => ({ kg, reps: s.reps, done: false }));
       }
       if (c.kind === "sets") {
         // Only sets not logged yet are removed (from the end) or added.
@@ -1345,8 +1396,9 @@ function nextSessionAdvice() {
   const s = today?.status === "done" ? today : finishedSessions(db).at(-1);
   if (!s) return { found: false, screenTitle: "Nothing to plan yet", subtitle: "Finish a workout first", day: "", lifts: [], stats: {}, applied: false, appliedLabel: "" };
   const day = sessionDay(s);
+  // A loaded lift logged at 0 kg was never really weighed in: no advice for it.
   const lifts = s.exercises
-    .filter((e) => doneSets(e).length)
+    .filter((e) => doneSets(e).length && (!isLoaded(e.exerciseId) || doneSets(e).some((x) => x.kg > 0)))
     .map((e) => {
       const sets = doneSets(e);
       const planned = day.exercises.find((p) => p.exerciseId === e.exerciseId);
