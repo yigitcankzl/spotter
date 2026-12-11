@@ -27,7 +27,36 @@ export interface GenerateOptions {
   onRetry?: (why: string) => void;
 }
 
+// Replies started ahead of time (the summary while the last sets are logged, next time while the summary
+// is read), so the screen opens at once. A reply is a program of Queries, so data logged after it was
+// written still shows. Each is used once, and only on the day it was asked.
+const early = new Map<string, Promise<string>>();
+const earlyKey = (o: GenerateOptions) => `${new Date().toDateString()}|${o.kind ?? "screen"}|${o.question.trim()}`;
+
+/** Start a request now and keep its reply for the next generate() with the same question today. */
+export function prefetch(o: GenerateOptions) {
+  const key = earlyKey(o);
+  if (early.has(key) || o.base || (typeof navigator !== "undefined" && navigator.onLine === false)) return;
+  const p = fresh({ ...o, onPartial: undefined, onRetry: undefined, signal: undefined });
+  early.set(key, p);
+  p.catch(() => early.delete(key));
+}
+
 export async function generate(o: GenerateOptions): Promise<string> {
+  const key = earlyKey(o);
+  const ready = !o.base ? early.get(key) : undefined;
+  if (ready) {
+    early.delete(key);
+    try {
+      return await ready;
+    } catch {
+      // the early request failed: ask again now, with the usual retry
+    }
+  }
+  return fresh(o);
+}
+
+async function fresh(o: GenerateOptions): Promise<string> {
   const q = o.question.trim();
   const base = o.base ?? "";
   const kind = o.kind ?? "screen";

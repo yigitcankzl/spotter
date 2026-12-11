@@ -177,7 +177,16 @@ function useWakeLock(on: boolean) {
 // ── The mode ──
 
 /** askPanel: the "Ask" sheet (model-written change card), passed in by the app so this file needs no OpenUI library. */
-export function WorkoutModeHost({ onFinish, askPanel }: { onFinish: () => void; askPanel?: (close: () => void) => ReactNode }) {
+export function WorkoutModeHost({
+  onFinish,
+  askPanel,
+  onNearlyDone,
+}: {
+  onFinish: () => void;
+  askPanel?: (close: () => void) => ReactNode;
+  /** the workout is nearly over: the app starts writing the summary now, so Finish opens at once */
+  onNearlyDone?: () => void;
+}) {
   const mode = useWorkoutMode();
   const plan = usePlan();
   const now = useNow(!!mode);
@@ -203,10 +212,26 @@ export function WorkoutModeHost({ onFinish, askPanel }: { onFinish: () => void; 
       </button>
     );
   }
-  return <Mode mode={mode} plan={plan} now={now} elapsed={elapsed} onFinish={onFinish} askPanel={askPanel} />;
+  return <Mode mode={mode} plan={plan} now={now} elapsed={elapsed} onFinish={onFinish} askPanel={askPanel} onNearlyDone={onNearlyDone} />;
 }
 
-function Mode({ mode, plan, now, elapsed, onFinish, askPanel }: { mode: ModeState; plan: Plan; now: number; elapsed: string; onFinish: () => void; askPanel?: (close: () => void) => ReactNode }) {
+function Mode({
+  mode,
+  plan,
+  now,
+  elapsed,
+  onFinish,
+  askPanel,
+  onNearlyDone,
+}: {
+  mode: ModeState;
+  plan: Plan;
+  now: number;
+  elapsed: string;
+  onFinish: () => void;
+  askPanel?: (close: () => void) => ReactNode;
+  onNearlyDone?: () => void;
+}) {
   const [asking, setAsking] = useState(false);
   const list = plan.exercises;
   const firstOpen = Math.max(0, list.findIndex((e) => e.doneSets < e.totalSets));
@@ -292,6 +317,10 @@ function Mode({ mode, plan, now, elapsed, onFinish, askPanel }: { mode: ModeStat
         const finishedLift = ex.sets.every((s, j) => j === i || s.done);
         const nextLift = list.findIndex((e, j) => j > index && e.doneSets < e.totalSets);
         const anyOpen = list.some((e, j) => (j === index ? !finishedLift : e.doneSets < e.totalSets));
+        // Three quarters done, or on the last lift: start the summary in the background.
+        const total = list.reduce((n, e) => n + e.totalSets, 0);
+        const logged = list.reduce((n, e) => n + e.doneSets, 0) + 1;
+        if (!anyOpen || logged >= total * 0.75 || nextLift < 0) onNearlyDone?.();
         if (anyOpen) {
           const total = ex.restSec ?? 90;
           patch({ rest: { endsAt: Date.now() + total * 1000, total, advanceTo: finishedLift ? (nextLift >= 0 ? nextLift : firstOpen) : null } });
@@ -332,7 +361,7 @@ function Mode({ mode, plan, now, elapsed, onFinish, askPanel }: { mode: ModeStat
     mode.rest?.advanceTo != null ? list[mode.rest.advanceTo] : nextSet >= 0 ? null : list.find((e, j) => j > index && e.doneSets < e.totalSets);
 
   return (
-    <div className={`wm ${flash ? "is-flash" : ""}`} role="dialog" aria-modal="true" aria-label={`Workout mode: ${plan.day}`}>
+    <div className={`wm ${flash ? "is-flash" : ""} ${asking ? "is-asking" : ""}`} role="dialog" aria-modal="true" aria-label={`Workout mode: ${plan.day}`}>
       <header className="wm__top">
         <button type="button" className="wm__icon" onClick={() => patch({ minimized: true })} aria-label="Minimise workout">
           <ChevronIcon size={22} style={{ transform: "rotate(90deg)" }} />
