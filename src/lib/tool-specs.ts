@@ -251,4 +251,39 @@ export const TOOL_SPECS: ToolSpec[] = [
     inputSchema: obj({}),
     outputSchema: obj({ ok: s("boolean"), message: s("string") }),
   },
+  {
+    name: "program_draft",
+    description:
+      "A training program YOU write, checked by the app: each lift is matched to the exercise catalog, rest and load steps are filled in, lifts that need equipment the lifter lacks are flagged, and the taps the lifter made on the program screen (swap, remove, add, sets, reps) are applied. Pass the whole result to ProgramEditor. To change the program, rewrite this Query's days.",
+    inputSchema: obj(
+      {
+        name: s("string", "short program name, e.g. 'Dumbbell 3-day'"),
+        goal: s("string", "what the lifter asked for, in a few words"),
+        equipment: s("string", "equipment the lifter has, e.g. 'dumbbells, bench' or 'full gym'"),
+        minutes: s("number", "time per workout the lifter gave, if any"),
+        days: arr(obj({ name: s("string", "e.g. 'Push', 'Full body A'"), lifts: arr(s("string", "'Exercise Name SETSxREPS', e.g. 'Goblet Squat 3x10'")) })),
+      },
+      ["name", "days"],
+    ),
+    outputSchema: obj({
+      screenTitle: SCREEN_TITLE,
+      subtitle: s("string", "days a week, equipment, minutes per workout"),
+      status: s("string", "draft | active"),
+      statusLabel: s("string"),
+      warnings: arr(s("string")),
+      days: arr(obj({ name: s("string"), weekday: s("string"), focus: s("string"), summary: s("string"), lifts: arr(obj({ name: s("string"), target: s("string") })) })),
+    }),
+  },
+  {
+    name: "edit_program",
+    description: "MUTATION. One tap on the program screen. Only ever called as Mutation(\"edit_program\", {edit: $edit}); ProgramEditor fills $edit.",
+    inputSchema: obj({ edit: obj({ op: s("string"), day: s("string"), exercise: s("string"), to: s("string"), n: s("number") }) }, ["edit"]),
+    outputSchema: obj({ ok: s("boolean"), message: s("string") }),
+  },
+  {
+    name: "save_program",
+    description: "MUTATION. Make the program on screen the lifter's active program (it then drives today's workout, the overload rule and workout mode). Called as Mutation(\"save_program\", {}).",
+    inputSchema: obj({}),
+    outputSchema: obj({ ok: s("boolean"), message: s("string") }),
+  },
 ];

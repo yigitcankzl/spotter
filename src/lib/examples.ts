@@ -37,9 +37,19 @@ doSwap = Action([@Run(swapEx), @Run(plan)])
 lifts = Section("Exercises", @Each(plan.exercises, "ex", SetLogger(ex, $set, saveSet, $swap, doSwap)))
 progress = WorkoutProgress(plan)
 timer = RestTimer()
-finishBtn = Button("Finish workout", Action([@ToAssistant("Finish my workout")]), "secondary")
-body = Columns([lifts], [progress, timer, finishBtn])
+body = Columns([lifts], [progress, timer])
 more = FollowUps(["Swap an exercise", "How's my squat going?"])`,
+
+  `### Example: a program screen ("Build me a 2-day full-body program, barbell and dumbbells, 60 minutes"). YOU write the program in the program_draft Query: real exercise names from the catalog, SETSxREPS per lift, fitting the minutes they gave (a lift with 3 sets is about 6-8 min), only equipment they have. Copy a routine the lifter gives as it is. Wire it exactly like this.
+root = Screen(draft.screenTitle, draft.subtitle, [editor, more])
+draft = Query("program_draft", {name: "Full body 2-day", goal: "2 days, barbell and dumbbells, 60 min", equipment: "barbell, dumbbells, bench", minutes: 60, days: [{name: "Day A", lifts: ["Back Squat 4x6", "Bench Press 4x6", "Barbell Row 3x8", "Dumbbell Romanian Deadlift 3x10", "Lateral Raise 3x15", "Dumbbell Curl 3x12"]}, {name: "Day B", lifts: ["Deadlift 3x5", "Overhead Press 4x6", "One-Arm Dumbbell Row 3x10", "Bulgarian Split Squat 3x8", "Incline Dumbbell Press 3x10", "Overhead Dumbbell Extension 3x12"]}]}, {days: []})
+$edit = null
+editProgram = Mutation("edit_program", {edit: $edit})
+doEdit = Action([@Run(editProgram), @Run(draft)])
+saveProgram = Mutation("save_program", {})
+doSave = Action([@Run(saveProgram), @Run(draft)])
+editor = ProgramEditor(draft, $edit, doEdit, doSave)
+more = FollowUps(["Make day 2 shorter", "What should I do today?"])`,
 
   `### Pattern: swap screen
 opts = Query("swap_options", {exercise: "front squat"}, {from: {name: ""}, options: []})

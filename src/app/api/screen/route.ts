@@ -1,12 +1,16 @@
 import OpenAI from "openai";
 import { changedStatements, completeStatements, extractProgram, splitStatements, statementNames } from "@/lib/program-text";
-import { buildSystemPrompt } from "@/lib/prompt";
+import { buildSystemPrompt, PROGRAM_REQUEST } from "@/lib/prompt";
+import { STREAM_ERROR } from "@/lib/program-text";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_QUESTION = 400;
 const MAX_PROGRAM = 12000;
+/** Whole request to the model, and the longest silence between two chunks. */
+const TOTAL_MS = 90_000;
+const IDLE_MS = 30_000;
 
 let client: OpenAI | null = null;
 function getClient() {
@@ -21,7 +25,7 @@ function getClient() {
 let calls = 0;
 
 export async function POST(req: Request) {
-  let body: { question?: unknown; current?: unknown; todayLabel?: unknown };
+  let body: { question?: unknown; current?: unknown; todayLabel?: unknown; program?: unknown; retry?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -35,10 +39,20 @@ export async function POST(req: Request) {
       ? body.todayLabel
       : new Date().toDateString();
 
-  const system = await buildSystemPrompt({ todayLabel, edit: Boolean(current) });
+  // The log lives in the browser, so the browser sends the active program as one line of context.
+  const program =
+    typeof body.program === "string" && body.program.length < 3000 ? body.program : "The lifter runs the demo program.";
+  // One automatic retry after a reply the app could not use: say what was wrong.
+  const retry = typeof body.retry === "string" ? body.retry.slice(0, 300) : "";
+  const programMode = PROGRAM_REQUEST.test(question) || current.includes('"program_draft"');
+  const system = await buildSystemPrompt({ todayLabel, edit: Boolean(current), program, programMode });
+  const ask = retry ? `${question}\n\n(Your previous reply could not be shown: ${retry}. Write it again, following the rules.)` : question;
   const user = current
-    ? `CURRENT screen program:\n\`\`\`openui-lang\n${current}\n\`\`\`\n\nRequest: ${question}`
-    : question;
+    ? `CURRENT screen program:\n\`\`\`openui-lang\n${current}\n\`\`\`\n\nRequest: ${ask}`
+    : ask;
+  const abort = new AbortController();
+  const total = setTimeout(() => abort.abort(), TOTAL_MS);
+  req.signal.addEventListener("abort", () => abort.abort());
 
   let stream;
   try {
@@ -53,9 +67,10 @@ export async function POST(req: Request) {
           { role: "user", content: user },
         ],
       },
-      { signal: req.signal },
+      { signal: abort.signal },
     );
   } catch (err) {
+    clearTimeout(total);
     const status = (err as { status?: number }).status ?? 502;
     console.error(`[spotter] model request failed (${status})`);
     return Response.json({ error: "The model is unavailable right now. Try again in a moment." }, { status: 502 });
@@ -83,8 +98,11 @@ export async function POST(req: Request) {
           controller.enqueue(encoder.encode(st + "\n"));
         }
       };
+      let idle = setTimeout(() => abort.abort(), IDLE_MS);
       try {
         for await (const chunk of stream) {
+          clearTimeout(idle);
+          idle = setTimeout(() => abort.abort(), IDLE_MS);
           const text = chunk.choices?.[0]?.delta?.content;
           if (!text) continue;
           reply += text;
@@ -98,9 +116,13 @@ export async function POST(req: Request) {
             ? `[spotter] reply #${n} (edit): model wrote ${names.length} statements, sent ${sent.length} changed (current screen has ${statementNames(current).length}): ${sent.map((x) => statementNames(x)[0]).join(", ")}`
             : `[spotter] reply #${n} (new): ${names.length} statements: ${names.join(", ")}`,
         );
-      } catch {
-        controller.enqueue(encoder.encode("\n"));
+      } catch (err) {
+        // A provider error or a timeout mid-reply: tell the browser, so it shows an error, not half a screen.
+        console.error(`[spotter] reply #${n} failed mid-stream: ${abort.signal.aborted ? "timeout" : (err as Error).message}`);
+        controller.enqueue(encoder.encode(`\n${STREAM_ERROR}${abort.signal.aborted ? "timeout" : "provider"}\n`));
       } finally {
+        clearTimeout(idle);
+        clearTimeout(total);
         controller.close();
       }
     },

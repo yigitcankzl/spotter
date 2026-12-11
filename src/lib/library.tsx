@@ -28,6 +28,7 @@ import { MovementSketchView } from "../components/MovementSketch";
 import { ProgressChartView } from "../components/ProgressChart";
 import { RestTimerView } from "../components/RestTimer";
 import { SetLoggerView } from "../components/SetLogger";
+import { ProgramEditorView } from "../components/ProgramEditor";
 
 const data = z.any();
 
@@ -106,7 +107,7 @@ const Button = defineComponent({
 
 const WorkoutProgress = defineComponent({
   name: "WorkoutProgress",
-  description: "Progress ring for today's workout: sets done, time estimate, kg lifted, and the Start workout button that opens workout mode (full screen, one lift at a time, big set rows, rest countdown; no model call). Pass the whole get_today_plan result.",
+  description: "Progress ring for today's workout: sets done, time estimate, kg lifted, the Start workout button that opens workout mode (full screen, one lift at a time, big set rows, rest countdown; no model call), and a Finish workout button once a set is logged. Pass the whole get_today_plan result.",
   props: z.object({ plan: data }),
   component: ({ props }) => <WorkoutProgressView plan={props.plan} />,
 });
@@ -125,6 +126,14 @@ const SetLogger = defineComponent({
   component: ({ props }) => (
     <SetLoggerView exercise={props.exercise} logged={props.logged} onLog={props.onLog} swap={props.swap} onSwap={props.onSwap} />
   ),
+});
+
+const ProgramEditor = defineComponent({
+  name: "ProgramEditor",
+  description:
+    "The editable program: every day with its lifts (drawing, sets × reps steppers, Swap, remove, Add a lift), warnings, and its own 'Use this program' button. draft = the whole program_draft result. edit = the $edit binding. onEdit = the action that runs edit_program and refreshes the draft. onSave = the action that runs save_program and refreshes the draft.",
+  props: z.object({ draft: data, edit: reactive(z.any()), onEdit: action(), onSave: action() }),
+  component: ({ props }) => <ProgramEditorView draft={props.draft} edit={props.edit} onEdit={props.onEdit} onSave={props.onSave} />,
 });
 
 const RestTimer = defineComponent({
@@ -223,6 +232,7 @@ const blockRefs = [
   Button.ref,
   WorkoutProgress.ref,
   SetLogger.ref,
+  ProgramEditor.ref,
   RestTimer.ref,
   ProgressChart.ref,
   MuscleVolume.ref,
@@ -288,6 +298,7 @@ export const library = createLibrary({
     Button,
     WorkoutProgress,
     SetLogger,
+    ProgramEditor,
     RestTimer,
     ProgressChart,
     MuscleVolume,
@@ -305,9 +316,9 @@ export const library = createLibrary({
     { name: "Layout", components: ["Screen", "Columns", "Section", "StatRow", "Stat", "Text", "Note", "FollowUps", "Button"] },
     {
       name: "Workout",
-      components: ["WorkoutProgress", "SetLogger", "RestTimer", "SwapList", "WorkoutSummary"],
+      components: ["WorkoutProgress", "SetLogger", "RestTimer", "SwapList", "WorkoutSummary", "ProgramEditor"],
       notes: [
-        "- SetLogger and SwapList write to a $binding and then run an action; see the patterns below for the exact wiring.",
+        "- SetLogger, SwapList and ProgramEditor write to a $binding and then run an action; see the patterns below for the exact wiring.",
       ],
     },
     {

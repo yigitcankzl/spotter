@@ -1,22 +1,8 @@
-// The demo lifter's program: a 4-day upper/lower split.
+// Programs: the demo lifter's 4-day upper/lower split, or the lifter's own (built on the program screen).
 
-export interface PlannedExercise {
-  exerciseId: string;
-  sets: number;
-  reps: number;
-  restSec: number;
-  /** kg added when every set hit the target reps last time */
-  step: number;
-}
+import type { DB, Program, ProgramDay } from "./types";
 
-export interface ProgramDay {
-  key: string;
-  name: string;
-  focus: string;
-  /** Monday = 0 */
-  weekday: number;
-  exercises: PlannedExercise[];
-}
+export type { PlannedExercise, ProgramDay } from "./types";
 
 export const PROGRAM_NAME = "Upper / Lower, 4 days";
 
@@ -82,3 +68,21 @@ export const PROGRAM: ProgramDay[] = [
 export const PROGRAM_EXERCISE_IDS = [
   ...new Set(PROGRAM.flatMap((d) => d.exercises.map((e) => e.exerciseId))),
 ];
+
+export const DEMO_PROGRAM: Program = { id: "demo", name: PROGRAM_NAME, days: PROGRAM };
+
+/** The program that drives today's plan: the lifter's own, the demo one, or none on a fresh log. */
+export function activeProgram(db: DB): Program | null {
+  if (db.program) return db.program;
+  return db.program === null ? null : DEMO_PROGRAM;
+}
+
+export function programExerciseIds(db: DB): string[] {
+  return [...new Set((activeProgram(db)?.days ?? PROGRAM).flatMap((d) => d.exercises.map((e) => e.exerciseId)))];
+}
+
+/** Training days spread over the week for a program with n days (Monday = 0). */
+export function spreadWeekdays(n: number): number[] {
+  const table: Record<number, number[]> = { 1: [0], 2: [0, 3], 3: [0, 2, 4], 4: [0, 1, 3, 4], 5: [0, 1, 2, 4, 5], 6: [0, 1, 2, 3, 4, 5] };
+  return table[n] ?? Array.from({ length: n }, (_, i) => i % 7);
+}
