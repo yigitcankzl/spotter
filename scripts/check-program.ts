@@ -58,6 +58,15 @@ const noBar = { key: "d", name: "D", focus: "", weekday: 0, exercises: [lift("Ba
 assert.match(fitDay(noBar, 0, equipmentLimits("full gym, no barbell"))[0], /instead of Back Squat \(no barbell/);
 assert.ok(!getExercise(noBar.exercises[0].exerciseId).equipment.includes("Barbell"));
 
+// "Legs" is a region: leg muscles, not every lift with "leg" in its name; a sore knee leaves out squats and lunges.
+const { toolProvider } = await import("../src/lib/tools.ts");
+for (const args of [{ pain: "knee", muscle: "legs" }, { pain: "knee", query: "legs" }]) {
+  const found = (await toolProvider.search_exercises(args)) as { results: { muscles: string; pattern: string }[]; screenTitle: string };
+  assert.ok(found.results.length > 0);
+  assert.ok(found.results.every((r) => /Quads|Hamstrings|Glutes|Calves/.test(r.muscles) && !/squat|lunge/.test(r.pattern)), JSON.stringify(found.results));
+  assert.equal(found.screenTitle, "Leg lifts that spare your knee");
+}
+
 // The lifter's words reach program_draft through the guard.
 assert.equal(minutesIn("3 days a week, dumbbells only, 45 minutes"), 45);
 assert.equal(minutesIn("a 45-min workout"), 45);

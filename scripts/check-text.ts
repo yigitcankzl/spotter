@@ -117,6 +117,10 @@ assert.ok(hurts(lift("overhead-press"), ["shoulder"]) && hurts(lift("deadlift"),
 {
   const knee = guardProgram('root = Screen("A", [l])\nalts = Query("search_exercises", {muscle: "Quads"}, {results: []})\nl = SwapList(alts)', "my knee hurts, swap squats");
   assert.match(knee.program, /Query\("search_exercises", \{pain: "knee", muscle: "Quads"\}/);
+  // "for legs" with a sore knee: leg lifts that spare the knee, not every lift that does.
+  const legs = guardProgram('root = Screen("A", [l])\nalts = Query("search_exercises", {}, {results: []})\nl = SwapList(alts)', "My knee hurts, what can I do for legs?");
+  assert.match(legs.program, /Query\("search_exercises", \{muscle: "legs", pain: "knee"\}/);
+  assert.doesNotMatch(guardProgram('root = Screen("A", [l])\nalts = Query("search_exercises", {}, {results: []})\nl = SwapList(alts)', "My knee hurts on leg press").program, /muscle:/);
   const plain = guardProgram('root = Screen("A", [l])\nalts = Query("search_exercises", {muscle: "Quads"}, {results: []})\nl = SwapList(alts)', "quad exercises");
   assert.doesNotMatch(plain.program, /pain:/);
 }

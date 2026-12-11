@@ -291,6 +291,12 @@ export function dropRef(program: string, name: string): string {
     .replace(new RegExp(`\\[\\s*${name}\\b\\s*,?\\s*`, "g"), "[");
 }
 
+/** Add `key: value` first in the args object that `head` (found in st) opens; no trailing comma in an empty one. */
+function addArg(st: string, head: string, kv: string): string {
+  const at = st.indexOf(head) + head.length;
+  return st.slice(0, at) + kv + (/^\s*\}/.test(st.slice(at)) ? "" : ", ") + st.slice(at);
+}
+
 /** A time budget in the lifter's words: "45 minutes", "a 45-min workout", "an hour". 0 when none. */
 export function minutesIn(question: string): number {
   const m = question.match(/\b(\d{2,3})\s*-?\s*(?:min|mins|minutes?)\b/i);
@@ -313,8 +319,7 @@ export function equipmentIn(question: string): string {
 export function withProgramLimits(st: string, question: string, newProgram: boolean): string {
   const head = st.match(/\bQuery\(\s*"program_draft"\s*,\s*\{/);
   if (!head) return st;
-  const at = st.indexOf(head[0]) + head[0].length;
-  const put = (s: string, kv: string) => s.slice(0, at) + kv + (/^\s*\}/.test(s.slice(at)) ? "" : ", ") + s.slice(at);
+  const put = (s: string, kv: string) => addArg(s, head[0], kv);
   let out = st;
   const minutes = minutesIn(question);
   if (minutes) out = /\bminutes\s*:\s*\d+/.test(out) ? out.replace(/\bminutes\s*:\s*\d+/, `minutes: ${minutes}`) : put(out, `minutes: ${minutes}`);
@@ -394,8 +399,15 @@ export function guardProgram(program: string, question: string, base = "", final
     const sore = painParts(question);
     const q = sore.length ? st.match(/\bQuery\(\s*"(search_exercises|swap_options|plan_adjustment)"\s*,\s*\{/) : null;
     if (q && !/\bpain\s*:/.test(st)) {
-      rewrite.set(name, st.replace(q[0], `${q[0]}pain: "${sore.join(", ")}", `));
+      rewrite.set(name, addArg(st, q[0], `pain: "${sore.join(", ")}"`));
       removed.push(`${name}: added pain: ${sore.join(", ")}`);
+    }
+    // "My knee hurts, what can I do for legs?": the list is leg lifts that spare the knee, not every lift that does.
+    const region = question.match(/\b(legs?|arms?|upper body|lower body|core)\b(?! (?:curl|raise|press|extension|extensions|curls|raises)\b)/i)?.[1].toLowerCase();
+    const search = sore.length && region ? (rewrite.get(name) ?? st).match(/\bQuery\(\s*"search_exercises"\s*,\s*\{/) : null;
+    if (search && !/\b(muscle|query)\s*:/.test(st)) {
+      rewrite.set(name, addArg(rewrite.get(name) ?? st, search[0], `muscle: "${region}"`));
+      removed.push(`${name}: added muscle: ${region}`);
     }
   }
 

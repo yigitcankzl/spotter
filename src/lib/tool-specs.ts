@@ -131,7 +131,7 @@ export const TOOL_SPECS: ToolSpec[] = [
   {
     name: "search_exercises",
     description:
-      "Search the exercise catalog (wger). Filter by words, primary muscle (Chest, Lats, Traps, Shoulders, Biceps, Triceps, Quads, Hamstrings, Glutes, Calves, Abs, or 'back'), equipment, and exclude a movement pattern (squat, hinge, lunge, horizontal push, vertical push, ...).",
+      "Search the exercise catalog (wger). Filter by words, primary muscle (Chest, Lats, Traps, Shoulders, Biceps, Triceps, Quads, Hamstrings, Glutes, Calves, Abs) or region ('legs', 'arms', 'back', 'upper body', 'lower body', 'core'), equipment, and exclude a movement pattern (squat, hinge, lunge, horizontal push, vertical push, ...).",
     inputSchema: obj({
       query: s("string"),
       muscle: s("string"),

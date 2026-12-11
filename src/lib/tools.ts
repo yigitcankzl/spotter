@@ -711,9 +711,23 @@ function listRecentSessions(args: Args) {
 
 // ── search_exercises / exercise_info ──
 
+/** Muscle words people use for a region: "legs" is the leg muscles, not every lift with "leg" in its name. */
+const MUSCLE_REGIONS: Record<string, { name: string; muscles: string[] }> = {
+  legs: { name: "Leg", muscles: ["Quads", "Hamstrings", "Glutes", "Calves"] },
+  "lower body": { name: "Lower-body", muscles: ["Quads", "Hamstrings", "Glutes", "Calves"] },
+  "upper body": { name: "Upper-body", muscles: ["Chest", "Lats", "Traps", "Shoulders", "Biceps", "Triceps"] },
+  arms: { name: "Arm", muscles: ["Biceps", "Triceps"] },
+  back: { name: "Back", muscles: ["Lats", "Traps"] },
+  core: { name: "Core", muscles: ["Abs"] },
+};
+const regionOf = (x: string) => MUSCLE_REGIONS[x.replace(/^(leg|arm)$/, "$1s").replace(/-/, " ").replace(/ day$/, "")];
+
 function searchExercises(args: Args) {
-  const q = str(args.query).toLowerCase().trim();
-  const muscle = str(args.muscle).toLowerCase().trim();
+  let q = str(args.query).toLowerCase().trim();
+  let muscle = str(args.muscle).toLowerCase().trim();
+  // "legs" as the query is a region, not a word to find in lift names (Hanging Leg Raise is abs).
+  if (!muscle && regionOf(q)) [muscle, q] = [q, ""];
+  const region = regionOf(muscle);
   // One kind of equipment or several ("machine, cable, bodyweight"): a lift with any of them.
   const equipment = (Array.isArray(args.equipment) ? args.equipment.map(String) : str(args.equipment).split(/,|\/|\bor\b|\band\b/))
     .map((x) => x.toLowerCase().trim().replace(/s$/, ""))
@@ -726,7 +740,7 @@ function searchExercises(args: Args) {
   const pain = bodyParts(str(args.pain));
   const words = q.split(/\s+/).filter(Boolean);
   const results = CATALOG.filter((e) => {
-    if (muscle && ![...e.primary].some((m) => m.toLowerCase() === muscle || (muscle === "back" && (m === "Lats" || m === "Traps")))) return false;
+    if (muscle && !e.primary.some((m) => m.toLowerCase() === muscle || region?.muscles.includes(m))) return false;
     if (equipment.length && !equipment.some((want) => e.equipment.some((x) => x.toLowerCase().includes(want)))) return false;
     if (exclude.some((x) => (e.pattern ?? "").toLowerCase().includes(x))) return false;
     if (hurts(e, pain)) return false;
@@ -747,7 +761,7 @@ function searchExercises(args: Args) {
       pattern: e.pattern ?? "",
       inProgram: progIds().includes(e.id),
     }));
-  const muscleName = MUSCLE_GROUPS.find((m) => m.toLowerCase() === muscle) ?? (muscle === "back" ? "Back" : "");
+  const muscleName = MUSCLE_GROUPS.find((m) => m.toLowerCase() === muscle) ?? (region ? `${region.name} lifts` : "");
   const plural = (x: string) => (x.endsWith("s") ? x : `${x}s`);
   const without = exclude.map(plural);
   const screenTitle = pain.length
@@ -755,7 +769,7 @@ function searchExercises(args: Args) {
     : without.length
     ? `${muscleName || "Lifts"} without ${without.length > 1 ? `${without.slice(0, -1).join(", ")} or ${without.at(-1)}` : without[0]}`
     : muscleName
-      ? `${muscleName} exercises`
+      ? region ? `${region.name} exercises` : `${muscleName} exercises`
       : q
         ? `Exercises: ${q}`
         : "Exercises";
