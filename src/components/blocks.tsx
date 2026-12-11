@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { ChevronIcon, HeartPulseIcon, InfoIcon, PenCircle, PenStar, PenTick, SparkIcon, SwapIcon } from "./icons";
 import { MovementSketchView } from "./MovementSketch";
 import { currentUnit } from "@/lib/units";
+import { chooseAdjustment, liveProposal } from "@/lib/tools";
 import { enterWorkoutMode, useWorkoutMode } from "./WorkoutMode";
 import { loadDB } from "@/lib/store";
 import { isoDate } from "@/lib/dates";
@@ -716,6 +717,7 @@ export function WidgetGridView({ children }: { children: ReactNode }) {
 // ── Mid-workout change ──
 
 interface AdjustLike {
+  sig?: string;
   found?: boolean;
   status?: string;
   statusLabel?: string;
@@ -777,7 +779,17 @@ export function AdjustCardView({ change, onApply, onUndo }: { change: AdjustLike
       {error ? <p className="adj__warn">{error}</p> : null}
       <div className="adj__btns">
         {change.status === "proposed" && onApply ? (
-          <button type="button" className="btn btn--primary" disabled={busy || streaming} onClick={() => run("Apply change", onApply)}>
+          <button
+            type="button"
+            className="btn btn--primary"
+            disabled={busy || streaming}
+            onClick={() => {
+              // The card applies the proposal it shows, kept by its signature; an old card says so instead.
+              if (!liveProposal(change.sig)) return setError("This change card has expired. Ask again for a fresh one.");
+              chooseAdjustment(change.sig);
+              run("Apply change", onApply);
+            }}
+          >
             Apply change
           </button>
         ) : null}

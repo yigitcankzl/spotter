@@ -1292,11 +1292,44 @@ export function adoptSampleProgram() {
 const list = (v: unknown) => (Array.isArray(v) ? v : v == null || v === "" ? [] : [v]);
 const restOf = (day: ProgramDay, id: string) => day.exercises.find((p) => p.exerciseId === id)?.restSec ?? liftDefaults(id, 8).restSec;
 const setMin = (rest: number) => (rest + 40) / 60;
-/** The proposal the AdjustCard on screen shows; apply_adjustment applies exactly this. */
-let pendingAdjust: { sig: string; changes: AdjustChange[] } | null = null;
+// The proposals AdjustCards show, kept in this browser by their signature, so a reloaded or pinned card
+// still applies exactly what it shows (stored apart from the log, so a Query run doesn't re-render screens).
+const PROPOSALS_KEY = "spotter.adjust.v1";
+type Proposal = { date: string; changes: AdjustChange[] };
+function loadProposals(): Record<string, Proposal> {
+  try {
+    return JSON.parse(localStorage.getItem(PROPOSALS_KEY) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+function storeProposal(sig: string, changes: AdjustChange[]) {
+  const t = todayIso();
+  const all = Object.fromEntries(Object.entries(loadProposals()).filter(([, p]) => p.date === t));
+  all[sig] = { date: t, changes };
+  try {
+    localStorage.setItem(PROPOSALS_KEY, JSON.stringify(all));
+  } catch {
+    // storage blocked: the card can still apply until the page reloads
+    memoryProposals[sig] = all[sig];
+  }
+}
+const memoryProposals: Record<string, Proposal> = {};
+/** The card whose Apply was pressed last (set by AdjustCard just before it runs apply_adjustment). */
+let applyingSig: string | null = null;
+let lastProposedSig: string | null = null;
+export function chooseAdjustment(sig: string | undefined) {
+  applyingSig = sig ?? null;
+}
+/** The proposal a card shows, if it is still today's: otherwise the card says it expired. */
+export function liveProposal(sig: string | undefined) {
+  if (!sig) return null;
+  const p = loadProposals()[sig] ?? memoryProposals[sig];
+  return p && p.date === todayIso() ? p : null;
+}
 
 function adjustSig(args: Args) {
-  const keys = ["drop", "swap", "sets", "avoid_equipment", "minutes"];
+  const keys = ["drop", "swap", "sets", "avoid_equipment", "minutes", "pain", "request"];
   return JSON.stringify(keys.map((k) => args[k] ?? null));
 }
 
@@ -1445,11 +1478,15 @@ function planAdjustment(args: Args) {
   const keptLabel = logged ? `Your ${logged} logged set${logged === 1 ? "" : "s"} stay as they are` : "Nothing logged yet";
   const subtitle = `${sessionDay(session).name} · ${keptLabel.toLowerCase()}`;
   if (db.adjust && db.adjust.date === t && db.adjust.sig === sig)
-    return { ...base, found: true, status: "applied", statusLabel: "Changed", subtitle, keptLabel, changes: db.adjust.changes, afterLabel: afterChanges(session, []) };
+    return { ...base, sig, found: true, status: "applied", statusLabel: "Changed", subtitle, keptLabel, changes: db.adjust.changes, afterLabel: afterChanges(session, []) };
   const { changes, warnings } = proposeChanges(db, session, args);
-  pendingAdjust = { sig, changes };
+  if (changes.length) {
+    storeProposal(sig, changes);
+    lastProposedSig = sig;
+  }
   return {
     ...base,
+    sig,
     found: true,
     status: changes.length ? "proposed" : "none",
     statusLabel: changes.length ? "Not applied yet" : "Nothing to change",
@@ -1462,8 +1499,11 @@ function planAdjustment(args: Args) {
 }
 
 function applyAdjustment() {
-  const p = pendingAdjust;
-  if (!p || !p.changes.length) throw new Error("Nothing to apply");
+  const sig = applyingSig ?? lastProposedSig;
+  applyingSig = null;
+  const stored = liveProposal(sig ?? undefined);
+  if (!sig || !stored || !stored.changes.length) throw new Error("This change card has expired. Ask again for a fresh one.");
+  const p = { sig, changes: stored.changes };
   return updateDB((db) => {
     const session = ensureActiveSession(db);
     const before = structuredClone(session.exercises);
@@ -1484,7 +1524,6 @@ function applyAdjustment() {
       }
     }
     db.adjust = { sig: p.sig, date: session.date, before, doneAtApply: session.exercises.reduce((n, e) => n + doneSets(e).length, 0), changes: p.changes };
-    pendingAdjust = null;
     return { ok: true, message: `Changed ${p.changes.length} thing${p.changes.length === 1 ? "" : "s"} in today's workout` };
   });
 }
