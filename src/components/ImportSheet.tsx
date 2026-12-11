@@ -20,12 +20,12 @@ type Stage =
   | { kind: "pick"; error?: string }
   | { kind: "preview"; p: ImportPreview; unit: Unit }
   | { kind: "backup"; name: string; db: DB; unit: Unit | null }
-  | { kind: "done"; workouts: number; skipped: number; custom: number; range: string };
+  | { kind: "done"; workouts: number; skipped: number; custom: number; range: string; deloads?: number; noProgram?: boolean };
 
 const CATALOG_SORTED = [...CATALOG].sort((a, b) => a.name.localeCompare(b.name));
 const fullDate = (iso: string) => `${shortDate(iso)}, ${iso.slice(0, 4)}`;
 
-export function ImportPanel({ onDone }: { onDone: () => void }) {
+export function ImportPanel({ onDone }: { onDone: (buildProgram: boolean) => void }) {
   const [stage, setStage] = useState<Stage>({ kind: "pick" });
   const [busy, setBusy] = useState(false);
 
@@ -80,9 +80,22 @@ export function ImportPanel({ onDone }: { onDone: () => void }) {
           {stage.custom ? ` · ${stage.custom} lift${stage.custom > 1 ? "s" : ""} kept as your own` : ""}
         </p>
         <p className="sheet__hint">History, records, charts and the weights Spotter suggests now come from your log.</p>
-        <button type="button" className="btn btn--primary" onClick={onDone}>
-          See my log
-        </button>
+        {stage.deloads ? <p className="sheet__hint">{stage.deloads} light workout{stage.deloads > 1 ? "s" : ""} marked as deload, so charts skip {stage.deloads > 1 ? "them" : "it"}.</p> : null}
+        {stage.noProgram ? (
+          <>
+            <p className="sheet__hint">Today’s plan comes from a program. Spotter can write one from the workouts you just imported.</p>
+            <button type="button" className="btn btn--primary" onClick={() => onDone(true)}>
+              Build my program from this history
+            </button>
+            <button type="button" className="btn btn--ghost" onClick={() => onDone(false)}>
+              See my log first
+            </button>
+          </>
+        ) : (
+          <button type="button" className="btn btn--primary" onClick={() => onDone(false)}>
+            See my log
+          </button>
+        )}
       </div>
     );
   }
@@ -206,7 +219,15 @@ function Preview({ stage, setStage }: { stage: Extract<Stage, { kind: "preview" 
     if (mode === "replace" && !db.demo && !confirm(`Replace your log (${db.sessions.length} workouts) with this import?`)) return;
     const res = applyImport(p, unit, mode);
     setSettings({ unit });
-    setStage({ kind: "done", workouts: res.added, skipped: res.skipped, custom: res.custom, range: `${fullDate(p.firstDate)} – ${fullDate(p.lastDate)}` });
+    setStage({
+      kind: "done",
+      workouts: res.added,
+      skipped: res.skipped,
+      custom: res.custom,
+      range: `${fullDate(p.firstDate)} – ${fullDate(p.lastDate)}`,
+      deloads: res.deloads,
+      noProgram: !loadDB().program,
+    });
   };
 
   return (

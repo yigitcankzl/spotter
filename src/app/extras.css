@@ -565,3 +565,8 @@
   align-self: flex-start;
   margin: 0 2px 8px;
 }
+
+/* Program builder after an import: build from the imported workouts. */
+.builder__history {
+  margin: 2px 0 14px;
+}

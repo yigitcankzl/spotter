@@ -40,6 +40,11 @@ function rules(todayLabel: string, program: string, programMode: boolean) {
     "End every screen with FollowUps of 2-3 short questions the lifter would tap next.",
     "If the request is not about training, return a Screen with a Note saying Spotter only knows the lifter's training log, plus FollowUps.",
     `Today is ${todayLabel}. ${program} Weights in tool results are already in the lifter’s unit (kg or lb): bind their labels and numbers, never convert or type a unit.`,
+    ...(programMode
+      ? [
+          "A program from the lifter's history or log: copy their workouts from \"The lifter's own log\" above into program_draft (one day per workout they repeat, as many days as they train a week, their lifts mapped to catalog names, their SETSxREPS); don't invent a different split.",
+        ]
+      : []),
     ...(programMode ? [`Exercise catalog names by equipment (use these exact names in program_draft):\n${CATALOG_NAMES}`] : []),
   ];
 }

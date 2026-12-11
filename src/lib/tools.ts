@@ -1171,9 +1171,58 @@ function saveProgram() {
 }
 
 /** The active program in one line per day, for the model's prompt (it never sees the log itself). */
-export function programContext(): string {
-  const p = activeProgram(loadDB());
-  if (!p) return "The lifter has no program yet (a fresh log).";
+const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0;
+
+/**
+ * The lifter's own log (an import, or sets logged without a program) for the program builder:
+ * workouts a week and each workout's usual lifts with SETSxREPS, from the last 8 weeks.
+ */
+export function historyContext(db = loadDB()): string {
+  const done = finishedSessions(db).filter((s) => !s.deload);
+  if (db.demo || done.length < 3) return "";
+  const last = done.at(-1)!.date;
+  const recent = done.filter((s) => daysBetween(s.date, last) < 56);
+  const weeks = Math.min(8, Math.max(1, (daysBetween(recent[0].date, last) + 1) / 7));
+  const byDay = new Map<string, Session[]>();
+  for (const s of recent) byDay.set(sessionDay(s).name, [...(byDay.get(sessionDay(s).name) ?? []), s]);
+  const custom: string[] = [];
+  const days = [...byDay.entries()]
+    .sort((a, b) => b[1].length - a[1].length)
+    .slice(0, 6)
+    .map(([name, list]) => {
+      const seen = new Map<string, { n: number; pos: number; sets: number[]; reps: number[] }>();
+      for (const s of list)
+        s.exercises.forEach((e, i) => {
+          const sets = doneSets(e);
+          if (!sets.length) return;
+          const x = seen.get(e.exerciseId) ?? { n: 0, pos: 0, sets: [], reps: [] };
+          x.n++;
+          x.pos += i;
+          x.sets.push(sets.length);
+          x.reps.push(median(sets.map((y) => y.reps)));
+          seen.set(e.exerciseId, x);
+        });
+      const lifts = [...seen.entries()]
+        .filter(([, x]) => x.n >= list.length / 2)
+        .sort((a, b) => a[1].pos / a[1].n - b[1].pos / b[1].n)
+        .map(([id, x]) => {
+          const ex = getExercise(id);
+          if (ex.category === "Custom") custom.push(ex.name);
+          return `${ex.name} ${median(x.sets)}x${median(x.reps)}`;
+        });
+      return `${name} (${list.length}x): ${lifts.join(", ")}`;
+    });
+  const tail = custom.length ? ` Not in the catalog (use the closest catalog lift): ${[...new Set(custom)].join(", ")}.` : "";
+  return `The lifter's own log: ${recent.length} workouts in the last ${Math.round(weeks)} weeks, about ${r1(recent.length / weeks)} a week. Their workouts, most frequent first: ${days.join("; ")}.${tail}`.slice(0, 1800);
+}
+
+export function programContext(question = ""): string {
+  const db = loadDB();
+  const p = activeProgram(db);
+  // Building from history: the program builder gets the lifter's real workouts to copy.
+  const history = !p || /\bhistory\b/i.test(question) ? historyContext(db) : "";
+  if (!p) return history ? `The lifter has no program yet. ${history}` : "The lifter has no program yet (a fresh log).";
+  if (history) return `${history} Their current program is "${p.name}".`;
   return `The lifter's active program is "${p.name}", ${p.days.length} days: ${p.days
     .map((d) => `${d.name}: ${d.exercises.map((e) => `${getExercise(e.exerciseId).name} ${e.sets}x${e.reps}`).join(", ")}`)
     .join("; ")}.`;

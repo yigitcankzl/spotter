@@ -56,7 +56,7 @@ export async function generate(o: GenerateOptions): Promise<string> {
           question: q,
           current: base || undefined,
           todayLabel: todayLabel(),
-          program: programContext(),
+          program: programContext(q),
           kind,
           workout: kind === "adjust" ? workoutContext() : undefined,
           retry,

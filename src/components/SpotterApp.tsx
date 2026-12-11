@@ -7,7 +7,7 @@ import { screenTitle, splitWidgets, toScreen, toWidget } from "@/lib/program-tex
 import { errorMessage, generate } from "@/lib/generate";
 import { HOME_REQUEST, loadWidgets, resetWidgets, saveWidgets, type HomeWidget } from "@/lib/home-widgets";
 import { loadDB, resetDemo, startFresh, storageProblem, subscribe } from "@/lib/store";
-import { adoptSampleProgram, homeSummary, toolProvider } from "@/lib/tools";
+import { adoptSampleProgram, historyContext, homeSummary, toolProvider } from "@/lib/tools";
 import { ArrowUpIcon, BackIcon, CloseIcon, DumbbellIcon, PencilIcon, PinIcon, PlusIcon, RefreshIcon } from "./icons";
 import { WorkoutAsk } from "./WorkoutAsk";
 import { enterWorkoutMode, useWorkoutMode, WorkoutModeHost } from "./WorkoutMode";
@@ -326,10 +326,11 @@ export default function SpotterApp() {
         {mounted ? <WorkoutModeHost onFinish={openSummary} askPanel={(close) => <WorkoutAsk onClose={close} />} /> : null}
         {mounted ? (
           <SheetsHost
-            onImported={() => {
+            onImported={(build) => {
               localStorage.setItem(WELCOME_KEY, "1");
-              setView({ kind: "home" });
               setRenderKey((k) => k + 1);
+              if (build) ask(FROM_HISTORY);
+              else setView({ kind: "home" });
             }}
           />
         ) : null}
@@ -826,8 +827,12 @@ const BUILDER_IDEAS = [
 ];
 
 /** Fresh log: the program comes first. The model writes it as an editable program screen. */
+/** The program builder's request after an import: the client sends the log's workouts as context. */
+const FROM_HISTORY = "Build my program from this history";
+
 function ProgramStart({ onAsk }: { onAsk: (q: string) => void }) {
   const [text, setText] = useState("");
+  const [hasHistory] = useState(() => !!historyContext());
   const submit = () => {
     const t = text.trim();
     if (t) onAsk(/\b(program|routine|split)\b/i.test(t) ? t : `Build me a program: ${t}`);
@@ -837,6 +842,11 @@ function ProgramStart({ onAsk }: { onAsk: (q: string) => void }) {
       <div className="today-card__kicker">First step</div>
       <h2 className="builder__title">Your program</h2>
       <p className="builder__lead">Say how you train (days a week, equipment, time) or paste the routine you already follow. Spotter writes it as a program you can edit, then save.</p>
+      {hasHistory ? (
+        <button className="btn btn--primary builder__history" onClick={() => onAsk(FROM_HISTORY)}>
+          Build my program from this history
+        </button>
+      ) : null}
       <form
         className="builder__form"
         onSubmit={(e) => {

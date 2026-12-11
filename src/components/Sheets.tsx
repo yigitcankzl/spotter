@@ -31,7 +31,7 @@ function useSheet() {
   );
 }
 
-export function SheetsHost({ onImported }: { onImported: () => void }) {
+export function SheetsHost({ onImported }: { onImported: (buildProgram: boolean) => void }) {
   const kind = useSheet();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -61,9 +61,9 @@ export function SheetsHost({ onImported }: { onImported: () => void }) {
           </header>
           {kind === "import" ? (
             <ImportPanel
-              onDone={() => {
+              onDone={(build) => {
                 openSheet(null);
-                onImported();
+                onImported(build);
               }}
             />
           ) : (
