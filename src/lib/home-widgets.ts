@@ -12,11 +12,27 @@ export interface HomeWidget {
 
 const KEY = "spotter.home.v1";
 
-/** "Put my squat chart on my home page": the reply is home widgets, not a screen. */
-export const HOME_REQUEST = /\b(?:on|to|onto|in)\s+(?:my\s+|the\s+)?home(?:\s*(?:page|screen))?\b|\bwidgets?\b|\bdashboard\b/i;
+/**
+ * "Put my squat chart on my home page": the reply is home widgets, not a screen. Only this narrow
+ * phrase; the main ways in are the "Add to home" button on any screen and "Add a widget" on home.
+ */
+export const HOME_REQUEST = /\b(?:on|to|onto)\s+my\s+home\s*(?:page|screen)\b/i;
+
+export const TODAY_ID = "default-today";
+
+/** Today's workout: always the first widget, an OpenUI program like the rest (pencil to change it). */
+export const TODAY_WIDGET: HomeWidget = {
+  id: TODAY_ID,
+  isDefault: true,
+  question: "What's my workout today?",
+  program: `root = Widget(plan.kicker, plan.program, [today])
+plan = Query("get_today_plan", {}, {exercises: []})
+today = TodayCard(plan)`,
+};
 
 /** Default widgets for the demo log, written by hand. The lifter can remove or change them. */
 export const DEFAULT_WIDGETS: HomeWidget[] = [
+  TODAY_WIDGET,
   {
     id: "default-week",
     isDefault: true,
@@ -45,13 +61,16 @@ list = RecordList(recs.records)`,
 ];
 
 export function loadWidgets(demo: boolean): HomeWidget[] {
+  let list: HomeWidget[] | null = null;
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) list = JSON.parse(raw);
   } catch {
     // unreadable: start from the defaults
   }
-  return demo ? DEFAULT_WIDGETS : [];
+  list ??= demo ? DEFAULT_WIDGETS : [TODAY_WIDGET];
+  // Today always leads home (a home saved before it existed gets it too).
+  return list.some((w) => w.id === TODAY_ID) ? list : [TODAY_WIDGET, ...list];
 }
 
 export function saveWidgets(list: HomeWidget[]) {
@@ -62,4 +81,4 @@ export function saveWidgets(list: HomeWidget[]) {
   }
 }
 
-export const resetWidgets = (demo: boolean) => saveWidgets(demo ? DEFAULT_WIDGETS : []);
+export const resetWidgets = (demo: boolean) => saveWidgets(demo ? DEFAULT_WIDGETS : [TODAY_WIDGET]);

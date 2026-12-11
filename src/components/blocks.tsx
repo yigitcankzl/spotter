@@ -1,9 +1,10 @@
 "use client";
 
 import { useIsStreaming, useStateField, useTriggerAction } from "@openuidev/react-lang";
-import { useState, type ReactNode } from "react";
-import { ChevronIcon, HeartPulseIcon, InfoIcon, PenCircle, PenStar, PenTick, SparkIcon, SwapIcon } from "./icons";
+import { createContext, useContext, useState, type ReactNode } from "react";
+import { ArrowUpIcon, ChevronIcon, HeartPulseIcon, InfoIcon, PenCircle, PenStar, PenTick, SparkIcon, SwapIcon } from "./icons";
 import { MovementSketchView } from "./MovementSketch";
+import { ProgramStart } from "./ProgramStart";
 import { currentUnit } from "@/lib/units";
 import { chooseAdjustment, liveProposal } from "@/lib/tools";
 import { enterWorkoutMode, useWorkoutMode } from "./WorkoutMode";
@@ -18,12 +19,22 @@ const kgFmt = (v: number) => (v >= 10000 ? `${(v / 1000).toFixed(1)}${currentUni
 
 // ── Layout ──
 
+/** What the app shows in a screen's header besides the model's title: the question, and a "fixed" tag. */
+export const ScreenCaption = createContext<{ asked?: string; tag?: string }>({});
+
 export function ScreenView({ title, subtitle, children }: { title?: string; subtitle?: string | null; children: ReactNode }) {
+  const { asked, tag } = useContext(ScreenCaption);
   return (
     <div className="screen">
       <header className="screen__head">
         {subtitle ? <div className="screen__sub">{subtitle}</div> : null}
         <h1 className="screen__title">{title || <span className="skeleton-text skeleton-text--lg" />}</h1>
+        {asked || tag ? (
+          <p className="screen__asked">
+            {asked ? <span title={asked}>“{asked}”</span> : null}
+            {tag ? <span className="screen__tag">{tag}</span> : null}
+          </p>
+        ) : null}
       </header>
       <div className="screen__body">{children}</div>
     </div>
@@ -712,6 +723,61 @@ export function WidgetView({ title, subtitle, children }: { title?: string; subt
 /** Several widgets at once: the preview of a "put X on my home page" reply. */
 export function WidgetGridView({ children }: { children: ReactNode }) {
   return <div className="widget-grid">{children}</div>;
+}
+
+// ── Today (the first widget on home) ──
+
+interface TodayLike {
+  day?: string;
+  kicker?: string;
+  program?: string;
+  status?: string;
+  needsProgram?: boolean;
+  doneSets?: number;
+  totalSets?: number;
+  estMinutes?: number;
+  exercises?: { name: string }[];
+}
+
+/** Today's workout with its own Start / Continue button into workout mode; the program builder before a program exists. */
+export function TodayCardView({ plan }: { plan: TodayLike | null | undefined }) {
+  const trigger = useTriggerAction();
+  if (!plan || plan.day === undefined) return <div className="today-card today-card--loading" aria-hidden />;
+  if (plan.needsProgram) return <ProgramStart onAsk={(q) => trigger(q)} />;
+  const done = plan.status === "done";
+  const lifts = plan.exercises ?? [];
+  return (
+    <div className="home__today">
+      <button type="button" className="today-card" onClick={() => (done ? trigger("What should I do today?") : enterWorkoutMode())}>
+        <div className="today-card__kicker">{plan.kicker}</div>
+        <div className="today-card__title">{plan.day}</div>
+        <div className="today-card__meta">
+          {lifts.length} lifts · {plan.totalSets} sets · ~{plan.estMinutes} min
+        </div>
+        <div className="today-card__lifts">
+          {lifts
+            .slice(0, 3)
+            .map((e) => e.name)
+            .join(" · ")}
+          {lifts.length > 3 ? "…" : ""}
+        </div>
+        <span className="today-card__cta">
+          {done ? "See today’s workout" : n(plan.doneSets) > 0 ? "Continue workout" : "Start workout"}{" "}
+          <ArrowUpIcon size={16} style={{ transform: "rotate(90deg)" }} />
+        </span>
+      </button>
+      <div className="home__links">
+        {done ? null : (
+          <button type="button" className="home__plan" onClick={() => trigger("What should I do today?")}>
+            Today’s plan on one screen
+          </button>
+        )}
+        <button type="button" className="home__plan" onClick={() => trigger("Show my program so I can change it")}>
+          Your program: {plan.program}
+        </button>
+      </div>
+    </div>
+  );
 }
 
 // ── Mid-workout change ──

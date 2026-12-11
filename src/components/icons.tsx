@@ -39,6 +39,21 @@ export const PencilIcon = (p: P) => (
     <path d="M13.5 7l3 3" />
   </svg>
 );
+/** A new page with a plus: Ask opens a new screen (the pencil is for changing the one you're on). */
+export const NewPageIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-5-5z" />
+    <path d="M14 3v5h5M12 11v6M9 14h6" />
+  </svg>
+);
+/** A house with a plus: put this screen on home. */
+export const HomeAddIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M3 11l9-7 9 7" />
+    <path d="M5 10v10h14V10" />
+    <path d="M12 12v6M9 15h6" />
+  </svg>
+);
 export const ArrowUpIcon = (p: P) => (
   <svg {...base(p)} strokeWidth={2.5}>
     <path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" />

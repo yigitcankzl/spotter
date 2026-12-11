@@ -804,22 +804,6 @@ a {
   color: var(--ink);
   --line-w: 1.75px;
 }
-.screen-bar__q {
-  flex: 1;
-  min-width: 0;
-  font-family: var(--hand);
-  font-size: 18px;
-  color: var(--ink-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.screen-bar__q::before {
-  content: "“";
-}
-.screen-bar__q::after {
-  content: "”";
-}
 .pin-btn {
   display: inline-flex;
   align-items: center;
@@ -2981,9 +2965,6 @@ a {
 }
 
 /* ── Less chat: the question is a small "asked" line; changing a screen is an explicit action ── */
-.screen-bar__q { font-size: 16px; color: var(--ink-3); }
-.screen-bar__q::before, .screen-bar__q::after { content: none; }
-.screen-bar__q span { font-size: 14px; margin-right: 2px; }
 .screen-bar__change.is-open { --bg: var(--hi); }
 .screen-bar__change-short { display: none; }
 @media (max-width: 560px) {
@@ -3248,4 +3229,32 @@ a {
   margin: 6px 0 10px;
   font-size: 14px;
   color: var(--ink-soft, #4a5470);
+}
+
+/* ── Day 10: home is all widgets; the question is a caption; Ask and Change look different ── */
+.screen-bar__spacer { flex: 1; }
+.screen__asked { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 4px 0 0; color: var(--ink-3); font-size: 14px; font-style: italic; }
+.screen__asked > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.screen__tag { padding: 1px 8px; border: 1.5px dashed var(--ink-3); border-radius: 999px; font-style: normal; font-size: 12px; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; }
+.wm-ask .screen__asked { display: none; }
+
+/* Today is a widget too, drawn as the card it was: no second frame, no widget heading. */
+.tile--today .widget { padding: 0; }
+.tile--today .widget::before { display: none; }
+.tile--today .widget__head { display: none; }
+.tile--today .tile__tools { top: 10px; right: 10px; }
+.home__today-slot { min-width: 0; }
+@media (min-width: 960px) {
+  .home--widgets .home__today-slot { grid-area: today; }
+}
+
+.home__add { display: grid; gap: 10px; margin-top: 18px; }
+.home__add-btn { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border: 2px dashed var(--ink-3); border-radius: 12px; background: none; color: var(--ink); font-family: var(--hand); font-size: 18px; cursor: pointer; }
+.home__add-btn:hover { border-color: var(--ink); }
+.home__add .home__addpins { margin-top: 0; }
+
+/* Desktop workout mode: the change card sits beside the set rows, never over them. */
+@media (min-width: 1000px) {
+  .wm.is-asking .wm-ask { left: auto; right: 24px; top: 84px; bottom: 24px; width: 430px; max-height: none; transform: none; border: 2px solid var(--ink); border-radius: 16px; }
+  .wm.is-asking .wm__top, .wm.is-asking .wm__progress, .wm.is-asking .wm__go, .wm.is-asking .wm__layout, .wm.is-asking .wm__nav { width: calc(100% - 502px); margin-left: 24px; margin-right: 0; }
 }

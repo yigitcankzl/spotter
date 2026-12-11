@@ -293,6 +293,7 @@ function getTodayPlan(args: Args = {}) {
     needsProgram: !activeProgram(db),
     status: existing ? (existing.status === "done" ? "done" : done > 0 ? "in progress" : "ready") : "ready",
     scheduledToday: scheduled,
+    kicker: !activeProgram(db) ? "First step" : existing?.status === "done" ? "Done today" : scheduled ? "Today" : "Next up",
     lastTime: lastSameDay ? `Last ${day.name}: ${relativeDay(lastSameDay.date, t)}` : `First ${day.name}`,
     estMinutes: Math.round(restSum / 60 / 5) * 5,
     doneSets: done,
@@ -1685,8 +1686,3 @@ export const toolProvider = withUnits({
   next_session_advice: wrap(nextSessionAdvice),
   apply_advice: wrap(applyAdvice),
 });
-
-/** Today's plan for the home card (no model involved), in the lifter's unit. */
-export function homeSummary() {
-  return localizeResult({ plan: getTodayPlan() });
-}

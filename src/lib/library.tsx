@@ -27,6 +27,7 @@ import {
   WidgetGridView,
   AdjustCardView,
   AdviceListView,
+  TodayCardView,
 } from "../components/blocks";
 import { MovementSketchView } from "../components/MovementSketch";
 import { PlateMathView } from "../components/PlateMath";
@@ -243,6 +244,14 @@ const AdviceList = defineComponent({
   component: ({ props }) => <AdviceListView advice={props.advice} onApply={props.onApply} />,
 });
 
+const TodayCard = defineComponent({
+  name: "TodayCard",
+  description:
+    "Today's workout as a card with its own Start / Continue workout button (opens workout mode), or the program builder when there is no program yet. plan = the whole get_today_plan result. Made for the home page.",
+  props: z.object({ plan: data }),
+  component: ({ props }) => <TodayCardView plan={props.plan} />,
+});
+
 const PlateMath = defineComponent({
   name: "PlateMath",
   description:
@@ -277,6 +286,7 @@ const blockRefs = [
   AdjustCard.ref,
   AdviceList.ref,
   PlateMath.ref,
+  TodayCard.ref,
 ] as const;
 
 const Section = defineComponent({
@@ -371,6 +381,7 @@ export const library = createLibrary({
     Widget,
     Widgets,
     PlateMath,
+    TodayCard,
   ],
   componentGroups: [
     { name: "Layout", components: ["Screen", "Columns", "Section", "StatRow", "Stat", "Text", "Note", "FollowUps", "Button"] },
@@ -388,6 +399,6 @@ export const library = createLibrary({
     },
     { name: "Exercises", components: ["ExerciseCard", "FormGuide", "MovementSketch"] },
     { name: "Safety", components: ["HealthNote"] },
-    { name: "Home page", components: ["Widgets", "Widget"], notes: ["- Only for requests to put something on the home page; see the home widget pattern."] },
+    { name: "Home page", components: ["Widgets", "Widget", "TodayCard"], notes: ["- Only for requests to put something on the home page; see the home widget pattern."] },
   ],
 });
