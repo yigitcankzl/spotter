@@ -2,7 +2,7 @@
 
 A strength-training log where the model writes the screens in OpenUI Lang, and every weight in them comes from your own log.
 
-Live demo: (link soon)
+Live demo: **[spotter.yigitcankzl.dev](https://spotter.yigitcankzl.dev)**
 
 | Home: every block is a widget | A sore knee mid-workout | The summary, matched to your history |
 |---|---|---|
