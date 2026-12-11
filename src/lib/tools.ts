@@ -1183,12 +1183,18 @@ export function historyContext(db = loadDB()): string {
   const last = done.at(-1)!.date;
   const recent = done.filter((s) => daysBetween(s.date, last) < 56);
   const weeks = Math.min(8, Math.max(1, (daysBetween(recent[0].date, last) + 1) / 7));
+  // Workout names as day names, without emoji ("Legs 🦵" -> "Legs").
+  const clean = (n: string) => n.replace(/[^\p{L}\p{N} '&()+\/-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 40) || "Workout";
   const byDay = new Map<string, Session[]>();
-  for (const s of recent) byDay.set(sessionDay(s).name, [...(byDay.get(sessionDay(s).name) ?? []), s]);
-  const custom: string[] = [];
+  for (const s of recent) byDay.set(clean(sessionDay(s).name), [...(byDay.get(clean(sessionDay(s).name)) ?? []), s]);
+  const custom = new Set<string>();
+  const weekday = (list: Session[]) => median(list.map((s) => (parseDate(s.date).getDay() + 6) % 7));
   const days = [...byDay.entries()]
+    // the workouts they repeat (at least twice), in the order of the week
+    .filter(([, list]) => list.length >= 2)
     .sort((a, b) => b[1].length - a[1].length)
     .slice(0, 6)
+    .sort((a, b) => weekday(a[1]) - weekday(b[1]))
     .map(([name, list]) => {
       const seen = new Map<string, { n: number; pos: number; sets: number[]; reps: number[] }>();
       for (const s of list)
@@ -1205,15 +1211,17 @@ export function historyContext(db = loadDB()): string {
       const lifts = [...seen.entries()]
         .filter(([, x]) => x.n >= list.length / 2)
         .sort((a, b) => a[1].pos / a[1].n - b[1].pos / b[1].n)
-        .map(([id, x]) => {
+        .flatMap(([id, x]) => {
           const ex = getExercise(id);
-          if (ex.category === "Custom") custom.push(ex.name);
-          return `${ex.name} ${median(x.sets)}x${median(x.reps)}`;
+          if (ex.category !== "Custom") return [`${ex.name} ${median(x.sets)}x${median(x.reps)}`];
+          custom.add(ex.name);
+          return [];
         });
-      return `${name} (${list.length}x): ${lifts.join(", ")}`;
+      return { name, lifts };
     });
-  const tail = custom.length ? ` Not in the catalog (use the closest catalog lift): ${[...new Set(custom)].join(", ")}.` : "";
-  return `The lifter's own log: ${recent.length} workouts in the last ${Math.round(weeks)} weeks, about ${r1(recent.length / weeks)} a week. Their workouts, most frequent first: ${days.join("; ")}.${tail}`.slice(0, 1800);
+  if (!days.length) return "";
+  const left = custom.size ? ` Left out because they aren't in the catalog: ${[...custom].join(", ")}.` : "";
+  return `The lifter's own log: ${recent.length} workouts in the last ${Math.round(weeks)} weeks, about ${r1(recent.length / weeks)} a week. A program from this history is exactly these days in program_draft: days: ${JSON.stringify(days)}.${left}`.slice(0, 2400);
 }
 
 export function programContext(question = ""): string {
