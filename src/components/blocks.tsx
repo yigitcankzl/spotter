@@ -4,10 +4,11 @@ import { useIsStreaming, useStateField, useTriggerAction } from "@openuidev/reac
 import { useState, type ReactNode } from "react";
 import { ChevronIcon, HeartPulseIcon, InfoIcon, PenCircle, PenStar, PenTick, SparkIcon, SwapIcon } from "./icons";
 import { MovementSketchView } from "./MovementSketch";
+import { currentUnit } from "@/lib/units";
 import { enterWorkoutMode, useWorkoutMode } from "./WorkoutMode";
 
 const n = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
-const kgFmt = (v: number) => (v >= 10000 ? `${(v / 1000).toFixed(1)}t` : v.toLocaleString("en-US"));
+const kgFmt = (v: number) => (v >= 10000 ? `${(v / 1000).toFixed(1)}${currentUnit() === "lb" ? "k" : "t"}` : v.toLocaleString("en-US"));
 
 // ── Layout ──
 
@@ -67,7 +68,7 @@ export function StatView({ label, value, hint, tone }: { label: string; value: u
 function StatValue({ value }: { value: unknown }) {
   if (typeof value === "number") return <>{value.toLocaleString("en-US")}</>;
   const text = String(value);
-  const m = text.match(/^([+−-]?[\d.,]+)\s(kg|sets|min|reps)$/);
+  const m = text.match(/^([+−-]?[\d.,]+)\s(kg|lb|sets|min|reps)$/);
   // A word value ("Up", "Upper B", "No PRs today") is written by hand; numbers stay in the clean face.
   if (!m) return /\d/.test(text) ? <>{text}</> : <span className="stat__word">{text}</span>;
   return (
@@ -195,7 +196,7 @@ export function WorkoutProgressView({ plan }: { plan: PlanLike | null | undefine
         </div>
         <div>
           <b>{plan ? kgFmt(n(plan.volumeKg)) : "–"}</b>
-          <span>kg lifted</span>
+          <span>{currentUnit()} lifted</span>
         </div>
       </div>
       {plan?.lastTime ? <div className="wp__foot">{[plan.focus, plan.lastTime].filter(Boolean).join(" · ")}</div> : null}
@@ -296,7 +297,7 @@ export function SessionListView({ sessions }: { sessions: SessionLike[] | null |
           </div>
           <div className="list__side">
             <b>{s.sets} sets</b>
-            <span>{kgFmt(n(s.volumeKg))} kg{s.minutes ? ` · ${s.minutes} min` : ""}</span>
+            <span>{kgFmt(n(s.volumeKg))} {currentUnit()}{s.minutes ? ` · ${s.minutes} min` : ""}</span>
           </div>
         </li>
       ))}
@@ -336,7 +337,7 @@ export function RecordListView({ records }: { records: RecordLike[] | null | und
             </div>
           </div>
           <div className="list__side">
-            <b>{r.e1rm} kg</b>
+            <b>{r.e1rm} {currentUnit()}</b>
             <span>e1RM</span>
           </div>
         </li>
@@ -380,7 +381,7 @@ export function ExerciseCardView({ exercise, action, actionLabel }: { exercise: 
       {exercise.lastDone || exercise.bestE1rm ? (
         <div className="ex__mine">
           {exercise.lastDone ? <div><span>Last time</span> {exercise.lastDone}</div> : null}
-          {exercise.bestE1rm ? <div><span>Best e1RM</span> {exercise.bestE1rm} kg</div> : null}
+          {exercise.bestE1rm ? <div><span>Best e1RM</span> {exercise.bestE1rm} {currentUnit()}</div> : null}
         </div>
       ) : null}
       {action ? (

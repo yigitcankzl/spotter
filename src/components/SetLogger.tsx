@@ -4,6 +4,7 @@ import { useIsStreaming, useStateField, useTriggerAction } from "@openuidev/reac
 import { useEffect, useRef, useState } from "react";
 import { PenTick, PlusIcon, SwapIcon } from "./icons";
 import { MovementSketchView } from "./MovementSketch";
+import { currentUnit } from "@/lib/units";
 
 export interface PlanSet {
   index: number;
@@ -172,7 +173,7 @@ export function SetLoggerView({
         <div className="sl__row sl__row--head" role="row">
           <span role="columnheader">Set</span>
           <span role="columnheader">Previous</span>
-          <span role="columnheader">kg</span>
+          <span role="columnheader">{currentUnit()}</span>
           <span role="columnheader">Reps</span>
           <span role="columnheader" className="sl__check-h">
             Done
@@ -200,7 +201,7 @@ export function SetLoggerView({
             <input
               className="sl__input"
               inputMode="decimal"
-              aria-label={`Set ${i + 1} kg`}
+              aria-label={`Set ${i + 1} ${currentUnit()}`}
               value={r.kg}
               placeholder="0"
               disabled={r.done}

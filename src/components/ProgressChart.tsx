@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import { currentUnit } from "@/lib/units";
 
 interface Point {
   date?: string;
@@ -109,14 +110,14 @@ export function ProgressChartView({ history, metric }: { history: History | null
         <div>
           <div className="chart__kicker">{useTop ? "Top set weight" : "Estimated 1RM"}{name ? ` · ${name}` : ""}</div>
           <div className="chart__value">
-            {latest ? (useTop ? latest.topSet : `${fmt(latest.e1rm)} kg`) : <span className="skeleton-text" />}
+            {latest ? (useTop ? latest.topSet : `${fmt(latest.e1rm)} ${currentUnit()}`) : <span className="skeleton-text" />}
           </div>
           {latest ? <div className="chart__sub">Latest top set {latest.topSet} · {latest.label}</div> : null}
         </div>
         {history?.summary ? (
           <div className={`delta ${change > 0 ? "delta--up" : change < 0 ? "delta--down" : ""}`}>
             {change > 0 ? "▲" : change < 0 ? "▼" : "■"} {change > 0 ? "+" : ""}
-            {fmt(change)} kg
+            {fmt(change)} {currentUnit()}
           </div>
         ) : null}
       </div>
