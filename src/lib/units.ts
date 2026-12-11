@@ -129,7 +129,9 @@ function localizeText(text: string, key: string, unit: Unit) {
     const kg = Number(n.replace(/,/g, ""));
     // Totals ("18,450 kg") become whole numbers; single weights keep the 0.5 lb rounding.
     if (n.includes(",") || kg >= 1000) return `${Math.round(kg * LB_PER_KG).toLocaleString("en-US")} ${unit}`;
-    return `${fmtNum(toUnit(kg, unit))} ${unit}`;
+    // 653 kg is 1439.5 lb: a total that large reads as a whole number.
+    const v = toUnit(kg, unit);
+    return v >= 1000 ? `${Math.round(v).toLocaleString("en-US")} ${unit}` : `${fmtNum(v)} ${unit}`;
   });
   if (SET_TEXT_KEYS.has(key)) out = out.replace(/(\d+(?:\.\d+)?) × (\d+)/g, (_, w: string, r: string) => `${fmtNum(toUnit(Number(w), unit))} × ${r}`);
   return out;
