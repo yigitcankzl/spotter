@@ -2180,6 +2180,7 @@ a {
 .sum__table {
   margin-top: 14px;
   border-top: 2px solid var(--ink);
+  container-type: inline-size;
 }
 .sum__row {
   display: grid;
@@ -2219,6 +2220,23 @@ a {
 }
 .sum__last {
   color: var(--ink-3);
+}
+/* Narrow (a phone): the lift's name gets its own line, Today and Last time sit side by side under it. */
+@container (max-width: 479px) {
+  .sum__row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 2px;
+  }
+  .sum__row--head > :first-child {
+    display: none;
+  }
+  .sum__name {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 10px;
+  }
 }
 .sum__save {
   width: 100%;

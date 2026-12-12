@@ -121,7 +121,7 @@ export function snapKg(kg: number, unit: Unit = currentUnit()) {
 
 const WEIGHT_KEYS = new Set(["kg", "suggestedKg", "prevKg", "topKg", "e1rm", "bestE1rm", "changeKg", "nextKg"]);
 const VOLUME_KEYS = new Set(["volumeKg", "volume", "lastWeekVolumeKg", "lastWeekToDateVolumeKg"]);
-/** keys whose strings hold sets written "82.5 × 5" (weight first, no unit) */
+/** keys whose strings hold sets written "82.5 × 5" (weight first, no unit) or "3 × 5 @ 82.5" (sets × reps @ weight) */
 const SET_TEXT_KEYS = new Set(["prev", "topSet", "logged", "message", "lastDone", "sets", "today", "last", "top", "topLift", "hint", "startLabel"]);
 
 function localizeText(text: string, key: string, unit: Unit) {
@@ -133,7 +133,10 @@ function localizeText(text: string, key: string, unit: Unit) {
     const v = toUnit(kg, unit);
     return v >= 1000 ? `${Math.round(v).toLocaleString("en-US")} ${unit}` : `${fmtNum(v)} ${unit}`;
   });
-  if (SET_TEXT_KEYS.has(key)) out = out.replace(/(\d+(?:\.\d+)?) × (\d+)/g, (_, w: string, r: string) => `${fmtNum(toUnit(Number(w), unit))} × ${r}`);
+  if (SET_TEXT_KEYS.has(key))
+    out = out
+      .replace(/(\d+(?:\.\d+)?) × (\d+)(?!\d| @)/g, (_, w: string, r: string) => `${fmtNum(toUnit(Number(w), unit))} × ${r}`)
+      .replace(/ @ (\d+(?:\.\d+)?)/g, (_, w: string) => ` @ ${fmtNum(toUnit(Number(w), unit))}`);
   return out;
 }
 

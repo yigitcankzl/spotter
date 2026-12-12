@@ -18,6 +18,21 @@ const roundHalf = (n: number) => Math.round(n * 2) / 2;
 export const e1rm = (kg: number, reps: number) => (reps <= 1 ? kg : roundHalf(kg * (1 + reps / 30)));
 const fmtKg = (kg: number) => (Number.isInteger(kg) ? String(kg) : kg.toFixed(1).replace(/\.0$/, ""));
 const fmtSet = (s: { kg: number; reps: number }) => (s.kg > 0 ? `${fmtKg(s.kg)} × ${s.reps}` : `BW × ${s.reps}`);
+/** Sets in a few words: "3 × 5 @ 32.5" when they match, "32.5 × 5, 5, 4" when only the reps differ. */
+export function fmtSets(sets: { kg: number; reps: number }[]) {
+  const runs: { kg: number; reps: number[] }[] = [];
+  for (const s of sets) {
+    const last = runs.at(-1);
+    if (last && last.kg === s.kg) last.reps.push(s.reps);
+    else runs.push({ kg: s.kg, reps: [s.reps] });
+  }
+  return runs
+    .map(({ kg, reps }) => {
+      const w = kg > 0 ? fmtKg(kg) : "BW";
+      return reps.length > 1 && reps.every((r) => r === reps[0]) ? `${reps.length} × ${reps[0]} @ ${w}` : `${w} × ${reps.join(", ")}`;
+    })
+    .join("; ");
+}
 
 function todayIso() {
   return isoDate(new Date());
@@ -882,8 +897,8 @@ function workoutSummary() {
     const diff = pSets.length ? r1(e1rm(best(today).kg, best(today).reps) - e1rm(best(pSets).kg, best(pSets).reps)) : null;
     return {
       name: getExercise(e.exerciseId).name,
-      today: today.map(fmtSet).join(", "),
-      last: pSets.length ? `${pSets.map(fmtSet).join(", ")}${any ? ` (${relativeDay(any.session.date, t).toLowerCase()})` : ""}` : "Not in your log before",
+      today: fmtSets(today),
+      last: pSets.length ? `${fmtSets(pSets)}${any ? ` (${relativeDay(any.session.date, t).toLowerCase()})` : ""}` : "Not in your log before",
       change: diff === null ? "First time" : diff === 0 ? "Same" : `${diff > 0 ? "+" : ""}${fmtKg(diff)} kg e1RM`,
       trend: diff === null ? "new" : diff > 0 ? "up" : diff < 0 ? "down" : "flat",
     };

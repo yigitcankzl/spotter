@@ -12,6 +12,7 @@ const { resolveInPlan } = await import("../src/lib/catalog.ts");
 const { toStrongCsv } = await import("../src/lib/export.ts");
 const { plateMath } = await import("../src/lib/plates.ts");
 const units = await import("../src/lib/units.ts");
+const { fmtSets } = await import("../src/lib/tools.ts");
 
 const fixture = (name: string) => readFileSync(new URL(`../tests/fixtures/${name}`, import.meta.url), "utf8");
 
@@ -127,6 +128,14 @@ const loc = units.localizeResult(
 );
 assert.deepEqual(loc, { kg: 220.5, suggestedKg: 132.5, step: 5, volumeKg: 2205, target: "4 × 5", topSet: "220.5 × 5", value: "40,675 lb", hint: "+5.5 lb e1RM, 176.5 × 8", unit: "lb", changePct: 5 });
 assert.equal(units.localizeResult({ kg: 100, value: "100 kg" }, "kg").value, "100 kg");
+// The workout summary writes sets short; in lb the weight converts, never the set count or the reps.
+const sets = (kg: number, ...reps: number[]) => reps.map((r) => ({ kg, reps: r }));
+assert.equal(fmtSets(sets(32.5, 5, 5, 5)), "3 × 5 @ 32.5");
+assert.equal(fmtSets(sets(32.5, 5, 5, 4)), "32.5 × 5, 5, 4");
+assert.equal(fmtSets([...sets(30, 8), ...sets(32.5, 5, 5)]), "30 × 8; 2 × 5 @ 32.5");
+assert.equal(fmtSets(sets(0, 12, 12)), "2 × 12 @ BW");
+assert.equal(fmtSets(sets(100, 5)), "100 × 5");
+assert.deepEqual(units.localizeResult({ today: "3 × 12 @ 100; 100 × 5, 4", last: "80 × 8 (3 days ago)" }, "lb"), { today: "3 × 12 @ 220.5; 220.5 × 5, 4", last: "176.5 × 8 (3 days ago)" });
 
 // ── Plates ──
 assert.equal(plateMath(82.5, 20, [25, 20, 15, 10, 5, 2.5, 1.25], "kg").label, "20 kg bar + 25 + 5 + 1.25 each side");
