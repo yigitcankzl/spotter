@@ -1121,9 +1121,9 @@ const isAccessory = (id: string) => !COMPOUND.has(getExercise(id).sketch.split("
  * have is swapped for a catalog lift that fits (or left out). Then, with a time budget, the day is cut
  * to it by the same estimate the warning uses: accessories go first (last ones first), then sets above 3
  * come off, then lifts go from the end down to 4, then sets down to 2, then lifts down to 1.
- * Returns what changed, in words.
+ * Returns what changed, in words, and adds the same changes to `tally` for the one-line summary.
  */
-export function fitDay(day: ProgramDay, minutes: number, gear: Gear): string[] {
+export function fitDay(day: ProgramDay, minutes: number, gear: Gear, tally: FitTally = newTally()): string[] {
   const notes: string[] = [];
   // A lift swapped in for equipment and then cut for time is named as the lift the model wrote.
   const swappedFor = new Map<string, { from: string; note: string }>();
@@ -1143,7 +1143,11 @@ export function fitDay(day: ProgramDay, minutes: number, gear: Gear): string[] {
     }
   }
   const kept = () => [...swappedFor].filter(([id]) => ex.some((x) => x.exerciseId === id)).map(([, s]) => s.note);
-  if (!(minutes > 0)) return [...kept(), ...notes];
+  tally.left += notes.length;
+  if (!(minutes > 0)) {
+    tally.swapped += kept().length;
+    return [...kept(), ...notes];
+  }
   const over = () => dayMinutes(day) > minutes;
   const nameOf = (id: string) => swappedFor.get(id)?.from ?? getExercise(id).name;
   const dropped: string[] = [];
@@ -1173,7 +1177,33 @@ export function fitDay(day: ProgramDay, minutes: number, gear: Gear): string[] {
   }
   const fewer = [...bySets].map(([what, names]) => `${what} on ${joinNames(names)}`);
   const what = [dropped.length ? `left out ${joinNames(dropped)}` : "", ...fewer].filter(Boolean).join("; ");
+  tally.swapped += kept().length;
+  tally.left += dropped.length;
+  for (const [label, names] of bySets) {
+    tally.cut += names.length;
+    tally.cutTo.add(Number(label.split(" ")[0]));
+  }
   return [...kept(), ...notes, ...(what ? [`${day.name}: ${what}, to fit ${minutes} min`] : [])];
+}
+
+/** What fitDay changed across the days, counted as it changed them. */
+export interface FitTally {
+  left: number;
+  cut: number;
+  cutTo: Set<number>;
+  swapped: number;
+}
+export const newTally = (): FitTally => ({ left: 0, cut: 0, cutTo: new Set(), swapped: 0 });
+
+/** The fit in one line: "Fitted to 45 min: 9 lifts left out, 2 lifts cut to 3 sets, 1 swapped for your equipment". */
+export function fitSummary(t: FitTally, minutes: number) {
+  const lifts = (n: number) => `${n} lift${n === 1 ? "" : "s"}`;
+  const parts = [
+    t.left ? `${lifts(t.left)} left out` : "",
+    t.cut ? `${lifts(t.cut)} ${t.cutTo.size === 1 ? `cut to ${[...t.cutTo][0]} sets` : "given fewer sets"}` : "",
+    t.swapped ? (minutes > 0 ? `${t.swapped} swapped for your equipment` : `${lifts(t.swapped)} swapped`) : "",
+  ].filter(Boolean);
+  return parts.length ? `Fitted to ${minutes > 0 ? `${minutes} min` : "your equipment"}: ${parts.join(", ")}` : "";
 }
 
 function programDraft(args: Args) {
@@ -1201,7 +1231,9 @@ function programDraft(args: Args) {
   };
 
   // The model's days fit the lifter's equipment and minutes in code, before their own taps go on top.
-  const fitted = [...new Set(program.days.flatMap((d) => fitDay(d, minutes, gear)))];
+  // Each note names its day, so the list under "details" is per day and matches the counts.
+  const tally = newTally();
+  const fitted = program.days.flatMap((d) => fitDay(d, minutes, gear, tally).map((n) => (n.startsWith(`${d.name}: `) ? n : `${d.name}: ${n}`)));
 
   // Lifts the lifter changed by tapping, kept across model edits of the same program: matched by name, or
   // carried over when "Change this screen" renamed it (the lifter is told, so no tap is lost silently).
@@ -1285,6 +1317,7 @@ function programDraft(args: Args) {
     minutesTarget: minutes,
     warnings,
     fitted,
+    fitSummary: fitSummary(tally, minutes),
     notice: renamed ? `Renamed from “${from}”: your ${edits.length} tap edit${edits.length === 1 ? "" : "s"} carried over` : "",
     days,
     totalSets: days.reduce((n, d) => n + d.sets, 0),

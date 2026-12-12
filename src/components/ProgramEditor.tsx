@@ -35,6 +35,7 @@ interface DraftLike {
   goal?: string;
   warnings?: string[];
   fitted?: string[];
+  fitSummary?: string;
   notice?: string;
   days?: Day[];
 }
@@ -85,12 +86,15 @@ export function ProgramEditorView({ draft, edit, onEdit, onSave }: { draft: Draf
       {draft.notice ? <p className="pg__notice">{draft.notice}</p> : null}
       {draft.fitted?.length ? (
         <div className="pg__fit">
-          <strong>Fitted to what you said</strong>
-          <ul>
-            {draft.fitted.map((f) => (
-              <li key={f}>{f}</li>
-            ))}
-          </ul>
+          <strong>{draft.fitSummary || "Fitted to what you said"}</strong>
+          <details>
+            <summary>details</summary>
+            <ul>
+              {draft.fitted.map((f, i) => (
+                <li key={i}>{f}</li>
+              ))}
+            </ul>
+          </details>
         </div>
       ) : null}
       {draft.warnings?.length ? (
