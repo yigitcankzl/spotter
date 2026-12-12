@@ -3206,6 +3206,8 @@ a {
 .adj__text { display: flex; flex-direction: column; min-width: 0; }
 .adj__text b { font-family: var(--hand); font-size: 19px; line-height: 1.15; }
 .adj__text span { color: var(--ink-3); font-size: 13px; }
+/* On a phone the swapped-in lift's sketch is the one picture in the card: big enough to read the movement. */
+@media (max-width: 699px) { .adj__item .sk { width: 64px; height: 64px; --sk-w: 4.4; } }
 .adj__item--drop b { text-decoration: line-through; text-decoration-color: var(--red-stroke); text-decoration-thickness: 2px; }
 .adj__warn { margin: 8px 0 0; color: var(--red); font-size: 14px; }
 .adj__foot { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: 14px; }
